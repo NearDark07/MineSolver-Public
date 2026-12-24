@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Regras do ciclo de jogo, sem nenhuma chamada ao Windows: tudo passa por IGameLink. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MineSolver.Core\MineSolver.Core.csproj" />
+    <ProjectReference Include="..\MineSolver.Vision\MineSolver.Vision.csproj" />
+  </ItemGroup>
+
+</Project>

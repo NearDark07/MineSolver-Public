@@ -1,0 +1,142 @@
+# MineSolver
+
+MineSolver é um aplicativo para Windows que lê o tabuleiro do **Microsoft Minesweeper**, da Microsoft Store, resolve a partida por
+lógica exata e, quando solicitado, executa as jogadas.
+
+Foi desenvolvido especificamente para esse jogo. Outras versões de Campo Minado não foram testadas.
+
+Versão atual: **1.0.1** ([histórico de versões](CHANGELOG.md))
+
+![Interface do MineSolver com um tabuleiro de demonstração](docs/imagens/interface.png)
+
+*Tabuleiro de demonstração gerado por código; não é uma captura do jogo.*
+
+## Recursos
+
+- **Leitura visual do tabuleiro:** dimensões, números, bandeiras, contadores e modo da partida são obtidos da imagem da janela.
+- **Resolução exata:** uma casa só é apresentada como segura ou como mina quando isso vale em todas as configurações possíveis.
+- **Seis modos:** Normal e os desafios Bandeiras, Detonação, Clássico, Toques e Caça ao Tesouro, com reconhecimento automático ou
+  escolha manual.
+- **Execução automática ou supervisionada:** o aplicativo pode jogar a partida, executar uma única jogada ou apenas mostrar as
+  conclusões, sem clicar.
+- **Primeira jogada opcional:** com o tabuleiro ainda fechado, pode abrir a primeira casa.
+- **Modo contínuo opcional:** depois de vencer uma partida Normal, seleciona "Novo Jogo" e prossegue.
+- **Interrupção por F8:** a tecla funciona em qualquer momento da execução, mesmo sem foco no aplicativo. Um clique seu na janela do jogo ou a troca de
+  janela também interrompem a execução.
+- **Temas claro e escuro.**
+
+O MineSolver funciona localmente. Não usa inteligência artificial para jogar, não depende de API externa e não acessa a internet.
+
+## Requisitos
+
+- Windows 10 versão 2004 ou superior, ou Windows 11, em 64 bits. A validação foi feita no Windows 11.
+- Microsoft Minesweeper instalado pela Microsoft Store.
+- Jogo em **Português (Brasil)** e com o **tema clássico**. Outros idiomas e temas não foram validados.
+
+Não é necessário instalar o .NET: o pacote distribuído já contém tudo o que o aplicativo usa.
+
+## Instalação
+
+1. Baixe `MineSolver-v1.0.1-win-x64.zip` na página de versões do repositório.
+2. Se desejar, compare o SHA-256 do arquivo com o valor publicado em `SHA256SUMS.txt`:
+
+   ```powershell
+   Get-FileHash MineSolver-v1.0.1-win-x64.zip
+   ```
+
+3. Extraia o conteúdo para uma pasta em que seu usuário possa gravar e execute `MineSolver.exe`.
+
+O executável não tem assinatura digital; por isso, o Windows pode exibir um aviso na primeira abertura. Para remover o aplicativo,
+apague a pasta: nada é instalado fora dela.
+
+## Uso
+
+1. Abra o Microsoft Minesweeper, escolha o modo e a dificuldade e deixe o tabuleiro visível.
+2. No MineSolver, selecione **Organizar janelas** para posicionar o jogo à esquerda e o aplicativo à direita.
+3. Selecione **Capturar e analisar (F5)** para ver as conclusões. Nenhum clique é feito no jogo.
+4. Selecione **Iniciar automático** para executar a partida ou **Executar uma jogada** para avançar uma jogada por vez.
+5. Use **Pausar**, **Continuar** e **Encerrar** para controlar a execução, ou pressione **F8** para interrompê-la.
+
+### Opções
+
+| Opção | Comportamento |
+| --- | --- |
+| Modo | Automático, por padrão, ou um modo fixo. Se o reconhecimento for inconclusivo, o aplicativo aguarda a escolha manual. |
+| Fazer a primeira jogada | Abre uma casa qualquer quando o tabuleiro está inteiramente fechado. Na Caça ao Tesouro, essa casa pode custar uma vida e só é aberta com duas ou mais. |
+| Modo contínuo | Inicia uma nova partida Normal depois de cada vitória. |
+| Marcar minas com bandeira | Marca as minas comprovadas nos modos em que a marcação é opcional. |
+| Chutar o tesouro | Caça ao Tesouro: sem jogada garantida, abre a casa que corresponde ao padrão do baú. |
+| Contra o relógio | Caça ao Tesouro: faz o mesmo palpite assim que o padrão aparece. |
+
+Todas começam desmarcadas. As duas últimas são as únicas que abrem casas por **palpite** durante a partida, podem custar uma vida e só
+atuam quando restam duas vidas ou mais.
+
+### Comportamento durante a execução
+
+- Os cliques são enviados somente à janela do jogo, conferida no instante de cada clique.
+- Anúncios e telas desconhecidas não recebem cliques. O aplicativo aguarda e, passado o limite de espera, pausa e informa o motivo.
+- O aplicativo não navega pelos menus nem escolhe modo, dificuldade ou data.
+
+### Dados locais
+
+O MineSolver grava arquivos apenas na própria pasta:
+
+| Item | Conteúdo |
+| --- | --- |
+| `registros` | Registro técnico das execuções, com os arquivos dos últimos dias de uso (cerca de sete) |
+| `capturas` | Capturas da janela do jogo salvas manualmente, ao confirmar números ou em algumas paradas, limitadas às 30 mais recentes |
+| `tema.txt` | Preferência de tema |
+| `numeros-confirmados.txt` | Números confirmados manualmente na leitura |
+
+Nada é enviado pela rede. As capturas podem mostrar seu nome de jogador e sua imagem de perfil, e os registros podem conter o caminho
+da pasta em que o aplicativo está. Verifique esses arquivos antes de compartilhá-los, por exemplo ao relatar um problema.
+
+## Compilação
+
+É necessário o [SDK do .NET 10](https://dotnet.microsoft.com/download). A primeira compilação obtém os pacotes no NuGet.
+
+```powershell
+dotnet publish src/MineSolver.App -c Release -o app
+```
+
+```powershell
+dotnet test MineSolver.slnx -c Release
+```
+
+O primeiro comando gera o aplicativo na pasta `app`; o segundo executa os testes automatizados, que não movem o mouse nem capturam a
+tela.
+
+## Estrutura
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `src/MineSolver.Core` | Motor matemático e regras de cada modo |
+| `src/MineSolver.Vision` | Leitura do tabuleiro, dos contadores, do modo e do diálogo de vitória |
+| `src/MineSolver.Automation` | Planejamento e conferência das jogadas, modo contínuo e paradas |
+| `src/MineSolver.App` | Interface (WPF), captura da janela e envio dos cliques |
+| `tests` | Testes automatizados |
+| `docs` | [Arquitetura](docs/arquitetura.md) e [testes](docs/testes.md) |
+
+## Limitações conhecidas
+
+- Sem jogada garantida, o aplicativo para e aguarda uma jogada manual, exceto quando as opções de palpite da Caça ao Tesouro estão
+  marcadas.
+- O reinício automático funciona somente depois de vitórias em partidas Normais. Desafios e derrotas não são reiniciados, e um
+  anúncio que precise ser fechado depende de ação manual.
+- Animações do jogo podem impedir a leitura por alguns instantes ou causar a leitura incorreta de um número. Uma nova análise
+  costuma resolver.
+- O número 8 é reconhecido por um modelo que ainda não foi confirmado em partida; quando aparece, a execução pausa para conferência.
+- Uma atualização visual do jogo pode exigir ajustes na leitura.
+- Configurações com vários monitores ou escalas diferentes tiveram validação limitada.
+
+## Uso de inteligência artificial no desenvolvimento
+
+MineSolver é um projeto independente idealizado e conduzido por NearDark07, desenvolvido com assistência de ferramentas de
+inteligência artificial, incluindo Claude e ChatGPT, e validado por testes automatizados e partidas reais.
+
+## Licença
+
+O código do MineSolver é distribuído sob a [licença MIT](LICENSE). Os componentes de terceiros mantêm suas próprias licenças, listadas
+em [AVISOS-DE-TERCEIROS.md](AVISOS-DE-TERCEIROS.md).
+
+MineSolver é um projeto independente, sem vínculo, patrocínio ou endosso da Microsoft. Microsoft Minesweeper é marca da Microsoft.

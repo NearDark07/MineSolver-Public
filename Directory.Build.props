@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- Versão e metadados comuns a todos os projetos. -->
+  <PropertyGroup>
+    <Version>1.0.1</Version>
+    <Product>MineSolver</Product>
+    <Authors>NearDark07</Authors>
+    <Company>NearDark07</Company>
+    <Copyright>Copyright (c) 2026 NearDark07</Copyright>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- Os binários não guardam caminhos da máquina que os compilou. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildThisFileDirectory)=/MineSolver/</PathMap>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+</Project>

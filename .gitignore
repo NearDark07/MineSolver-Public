@@ -1,0 +1,15 @@
+# Saídas de compilação e publicação
+bin/
+obj/
+/app/
+TestResults/
+
+# Dados locais do aplicativo
+capturas/
+registros/
+tema.txt
+numeros-confirmados.txt
+
+# Editores
+.vs/
+*.user

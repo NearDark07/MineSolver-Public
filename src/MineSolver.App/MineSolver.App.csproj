@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MineSolver</AssemblyName>
+    <RootNamespace>MineSolver.App</RootNamespace>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- O runtime vai junto: o app não depende de nada instalado. Só os pacotes que ele usa são baixados. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>MineSolver</AssemblyTitle>
+    <Description>Leitura e resolução do Microsoft Minesweeper por lógica exata</Description>
+  </PropertyGroup>
+
+  <!-- A licença e os avisos acompanham o aplicativo publicado. -->
+  <ItemGroup>
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\AVISOS-DE-TERCEIROS.md" Link="AVISOS-DE-TERCEIROS.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\licencas\*.txt" Link="licencas\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <ProjectReference Include="..\MineSolver.Core\MineSolver.Core.csproj" />
+    <ProjectReference Include="..\MineSolver.Automation\MineSolver.Automation.csproj" />
+    <ProjectReference Include="..\MineSolver.Vision\MineSolver.Vision.csproj" />
+  </ItemGroup>
+
+</Project>

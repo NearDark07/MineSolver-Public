@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MineSolver.App/MineSolver.App.csproj" />
+    <Project Path="src/MineSolver.Automation/MineSolver.Automation.csproj" />
+    <Project Path="src/MineSolver.Core/MineSolver.Core.csproj" />
+    <Project Path="src/MineSolver.Vision/MineSolver.Vision.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MineSolver.Automation.Tests/MineSolver.Automation.Tests.csproj" />
+    <Project Path="tests/MineSolver.Core.Tests/MineSolver.Core.Tests.csproj" />
+    <Project Path="tests/MineSolver.Vision.Tests/MineSolver.Vision.Tests.csproj" />
+  </Folder>
+</Solution>
