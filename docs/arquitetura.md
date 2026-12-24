@@ -61,7 +61,7 @@ números já revelados se repetem. Ter as mesmas dimensões, ou não haver contr
 baús, e o modo é reconhecido novamente a cada comando.
 
 No modo Normal e em Bandeiras, a partida pode ser lida pela primeira vez já com bandeiras. Nesse caso, vale a soma que a tela mostra, depois
-de duas leituras iguais.
+de duas leituras iguais. Um contador que atrasasse mais do que esse intervalo ainda daria um total errado.
 
 Uma casa só é classificada como segura ou mina se a conclusão valer em todas as configurações. Se os números forem incompatíveis entre
 si, nenhuma conclusão é apresentada. Regiões que excedem o limite de cálculo são informadas como incompletas.
