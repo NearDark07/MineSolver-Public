@@ -23,8 +23,13 @@ descarta o restante do lote.
 
 ## Captura
 
-A janela é localizada pela identidade do pacote do jogo na Microsoft Store, nunca apenas pelo título. A imagem é obtida por
+A janela é localizada pela identidade do pacote do jogo na Microsoft Store; títulos de janelas não são consultados. A imagem é obtida por
 `Windows.Graphics.Capture`, restrita a essa janela; não há código para captura de monitor.
+
+O Windows só envia quadros quando a janela muda, e descarta quadros enquanto ninguém os lê. Por isso, a falta de um quadro novo não
+prova que a tela está igual. `LiveView` aceita uma imagem como atual somente se ela foi composta há no máximo 100 ms e a fila não encheu, se chegou depois
+de a fila estar vazia ou se é a primeira de uma sessão de captura recém-aberta. Uma janela parada é confirmada por essa sessão nova;
+uma captura interrompida não a confirma, e a execução para depois de uma espera limitada.
 
 ## Leitura
 
@@ -49,6 +54,14 @@ O solver trata cada número como uma restrição sobre as casas vizinhas e aplic
 3. contagem de todas as configurações compatíveis em cada região independente;
 4. total de minas da partida, quando é confiável.
 
+O contador do jogo desconta as bandeiras e as minas detonadas e pode atrasar. Com marcas no tabuleiro, o total visto antes delas
+(`StartingCount`) só vale em dois casos: a leitura é a conferência das próprias jogadas, ou a soma mostrada na tela dá o mesmo total e
+números já revelados se repetem. Ter as mesmas dimensões, ou não haver contradição, não basta. A mesma regra vale para a quantidade de
+baús, e o modo é reconhecido novamente a cada comando.
+
+No modo Normal e em Bandeiras, a partida pode ser lida pela primeira vez já com bandeiras. Nesse caso, vale a soma que a tela mostra, depois
+de duas leituras iguais.
+
 Uma casa só é classificada como segura ou mina se a conclusão valer em todas as configurações. Se os números forem incompatíveis entre
 si, nenhuma conclusão é apresentada. Regiões que excedem o limite de cálculo são informadas como incompletas.
 
@@ -71,9 +84,12 @@ fazem parte de um lote.
 ## Proteções da execução
 
 - `Clicker` é o único componente que envia cliques. Antes de cada um, confere a identidade, a posição, o tamanho, a escala e o foco da
-  janela do jogo, além da ausência de outra janela sobre a casa.
+  janela do jogo, a ausência de outra janela sobre a casa e, em uma imagem comprovadamente atual, se a casa continua igual e o
+  tabuleiro não foi encoberto.
 - `MouseGuard` observa o mouse durante a execução. Os eventos do usuário não são bloqueados; somente um clique do próprio aplicativo
-  pode ser descartado, se as condições mudarem no instante do envio.
+  pode ser descartado, se as condições mudarem no instante do envio. Um clique só é considerado entregue quando o botão foi
+  pressionado no ponto e solto. Sem essa confirmação, a execução para, e o botão é liberado se ainda constar
+  como pressionado e o usuário não tiver pressionado nenhum botão nesse meio-tempo.
 - A tecla F8 é registrada globalmente, em linha de execução própria. Se o registro falhar, a automação não é iniciada.
 - Um clique sem efeito em uma casa não é repetido, e apenas uma automação pode estar ativa por vez. "Novo Jogo" pode receber
   outro clique se uma tela cobrir o diálogo e ele reaparecer, com no máximo três cliques no total.
@@ -81,10 +97,16 @@ fazem parte de um lote.
 O comando `MineSolver.exe --verificar resultado.txt` testa a tecla F8, a observação do mouse, a execução única e a detecção do jogo,
 sem abrir janela, mover o mouse ou clicar. As conferências feitas a cada clique não fazem parte desse teste.
 
+## Arquivos
+
+`ManagedFiles` grava as capturas e os registros. O resultado só indica sucesso depois de os arquivos estarem completos. A retenção apaga
+apenas arquivos com nome e conteúdo do aplicativo (nas capturas, o texto guarda o resumo SHA-256 da imagem), nunca em subpastas, e não atua em pastas ou arquivos que sejam
+redirecionamentos.
+
 ## Diagnóstico
 
 `MineSolver.exe --render imagem.png saida.png` gera a imagem da interface para um arquivo, sem abrir janela, e grava
-um resumo da análise em `saida.txt`. Em caso de falha, o motivo fica em `saida.erro.txt`. Arquivos existentes com esses nomes são
+um resumo da análise em `saida.txt`. Se o primeiro argumento for `jogo`, a imagem é uma captura da janela do jogo, sem cliques. Em caso de falha, o motivo fica em `saida.erro.txt`. Arquivos existentes com esses nomes são
 substituídos.
 
 | Variável de ambiente opcional | Valores |

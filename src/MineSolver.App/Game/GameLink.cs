@@ -21,8 +21,9 @@ internal sealed class GameLink : IGameLink, IDisposable
     private readonly MouseGuard _guard;
     private readonly Clicker _clicker;
     private readonly WindowCapture _capture;
+    private readonly LiveView<Frame> _view;
     private readonly IntPtr _ownWindow;
-    private Frame? _latest;
+    private Frame? Latest => _view.Latest;
     private bool _focused;
     private (Frame Frame, Observation Basis, VisualCell[] Cells)? _light;
 
@@ -36,7 +37,33 @@ internal sealed class GameLink : IGameLink, IDisposable
         _guard = new MouseGuard(_game.Frame);
         try { _capture = new WindowCapture(_game.Frame); }
         catch { _guard.Dispose(); throw; }
+        _view = new LiveView<Frame>(new Feed(_capture));
         _clicker = new Clicker(_game, _guard, Records.Log);
+    }
+
+    /// <summary>A captura vista por LiveView. Uma falha do Windows vira ausência de quadro: quem decide parar é a conferência.</summary>
+    private sealed class Feed(WindowCapture capture) : IFrameFeed<Frame>
+    {
+        private static bool Failed(Exception x)
+        {
+            if (x is not (System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException)) return false;
+            Records.Log($"captura: falha do Windows (0x{x.HResult:X8})");
+            return true;
+        }
+        public Frame? Next(TimeSpan timeout)
+        {
+            try { return capture.Next(timeout); }
+            catch (Exception x) when (Failed(x)) { if (timeout > TimeSpan.Zero) Thread.Sleep(10); return null; }
+        }
+        public TimeSpan ComposedAt(Frame frame) => frame.Time;
+        public int Capacity => WindowCapture.Buffers;
+        public bool Ended => capture.ItemClosed;
+        public bool Restart()
+        {
+            Records.Log("captura: sem quadros recentes; sessão reaberta para confirmar a imagem");
+            try { capture.Restart(); return true; }
+            catch (Exception x) when (Failed(x)) { return false; }
+        }
     }
 
     // ------------------------------------------------------------ condições
@@ -69,15 +96,19 @@ internal sealed class GameLink : IGameLink, IDisposable
 
     // ------------------------------------------------------------ imagem
 
-    /// <summary>Quadro mais novo disponível. Sem quadro novo, a janela não mudou desde o último.</summary>
-    private Frame? Pump(int waitMs)
+    private Frame Sized(Frame f)
+        => f.Width == _stamp.Visible.Width && f.Height == _stamp.Visible.Height ? f : throw new GameStopException(StopReason.WindowChanged, "A janela do jogo mudou de tamanho.");
+
+    /// <summary>Quadro mais novo disponível, ou null se nada chegou. Um silêncio longo exige provar que a imagem ainda é atual.</summary>
+    private Frame? Pump(int waitMs, CancellationToken ct)
     {
-        Frame? got = null;
-        for (var i = 0; i < 4 && _capture.Next(TimeSpan.FromMilliseconds(i == 0 ? waitMs : 0)) is { } f; i++) got = f;
-        if (got is null) return null;
-        if (got.Width != _stamp.Visible.Width || got.Height != _stamp.Visible.Height) throw new GameStopException(StopReason.WindowChanged, "A janela do jogo mudou de tamanho.");
-        return _latest = got;
+        if (_view.Pump(waitMs) is { } got) return Sized(got);
+        if (waitMs > 0 && Latest is not null && _view.Silent) return Confirm(ct);
+        return null;
     }
+
+    /// <summary>A imagem comprovadamente atual, ou a interrupção. Obrigatória antes de cada clique e de cada leitura aceita.</summary>
+    private Frame Confirm(CancellationToken ct) => Sized(_view.Confirm(() => Require(ct)));
 
     private static int Diff(Frame a, Frame b, Native.RECT r)
     {
@@ -109,12 +140,12 @@ internal sealed class GameLink : IGameLink, IDisposable
     /// <summary>Espera a região do tabuleiro ficar parada. Anúncios e relógio ficam fora dela e não contam.</summary>
     private void WaitStill(Native.RECT region, long deadline, Stopwatch clock, CancellationToken ct)
     {
-        var prev = _latest!;
+        var prev = Latest!;
         var since = clock.ElapsedMilliseconds;
         while (clock.ElapsedMilliseconds - since < StableMs && clock.ElapsedMilliseconds < deadline)
         {
             Require(ct);
-            if (Pump(40) is not { } f) continue;
+            if (Pump(40, ct) is not { } f) continue;
             if (Diff(prev, f, region) >= MinPixels) since = clock.ElapsedMilliseconds;
             prev = f;
         }
@@ -133,14 +164,14 @@ internal sealed class GameLink : IGameLink, IDisposable
         while (clock.ElapsedMilliseconds < ReadyLimitMs)
         {
             Require(ct);
-            Pump(_latest is null ? 1000 : 60);
-            if (_latest is null) continue;
-            seen = Read(_latest);
+            Pump(Latest is null ? 1000 : 60, ct);
+            if (Latest is null) continue;
+            seen = Read(Confirm(ct));
             reads++;
             if (seen.Reading.Board is not { } first) continue;
             WaitStill(((Source)seen.Source!).Region, ReadyLimitMs, clock, ct);
-            seen = Read(_latest, ++reads);
-            if (seen.Reading.Board is not { } second || first.ToString() != second.ToString()) continue; // exige duas leituras iguais
+            seen = Read(Confirm(ct), ++reads);
+            if (seen.Reading.Board is not { } second || first.ToString() != second.ToString() || first.MineCounter != second.MineCounter) continue; // exige duas leituras iguais
             if (second.Count(Content.Unknown) > 0 && clock.ElapsedMilliseconds < 1500) continue;             // pode ser animação
             if (Covered(seen.Reading.Grid!)) throw new GameStopException(StopReason.Covered, "Outra janela cobre parte do tabuleiro.", seen);
             Require(ct);
@@ -173,8 +204,9 @@ internal sealed class GameLink : IGameLink, IDisposable
         var (x, y) = Center(basis.Reading.Grid!, row, col);
         return _clicker.Click(_stamp, x, y, press, () =>
         {
-            Pump(0);
-            return ReadNow(basis, row, col) == basis.Reading.Board![row, col];
+            Confirm(ct);
+            // A casa precisa continuar igual, e nenhum aviso ou propaganda pode ter coberto o tabuleiro nesse meio-tempo.
+            return ReadNow(basis, row, col) == basis.Reading.Board![row, col] && !MoveCheck.Obscured(basis.Reading.Board!, Light(basis));
         }, ct);
     }
 
@@ -189,14 +221,14 @@ internal sealed class GameLink : IGameLink, IDisposable
 
     /// <summary>A casa no último quadro: a de basis, se a imagem dela não mudou; senão, relida.</summary>
     private VisualCell ReadNow(Observation basis, int row, int col)
-        => !CellChanged(basis, _latest!, row, col) ? basis.Reading.Board![row, col]
-            : BoardReader.ReadCell(_latest!.Bgra, _latest.Width, _latest.Height, _stamp.Content.Left - _stamp.Visible.Left, _stamp.Content.Top - _stamp.Visible.Top,
+        => !CellChanged(basis, Latest!, row, col) ? basis.Reading.Board![row, col]
+            : BoardReader.ReadCell(Latest!.Bgra, Latest.Width, Latest.Height, _stamp.Content.Left - _stamp.Visible.Left, _stamp.Content.Top - _stamp.Visible.Top,
                 basis.Reading.Grid!, row, col).Cell;
 
     private IReadOnlyList<VisualCell> Light(Observation basis)
     {
-        if (_light is { } known && ReferenceEquals(known.Frame, _latest) && ReferenceEquals(known.Basis, basis)) return known.Cells;
-        var (b, f) = (basis.Reading.Board!, _latest!);
+        if (_light is { } known && ReferenceEquals(known.Frame, Latest) && ReferenceEquals(known.Basis, basis)) return known.Cells;
+        var (b, f) = (basis.Reading.Board!, Latest!);
         var cells = b.Cells.ToArray();
         for (var i = 0; i < cells.Length; i++) if (!cells[i].IsBlocked) cells[i] = ReadNow(basis, i / b.Cols, i % b.Cols);
         _light = (f, basis, cells);
@@ -209,7 +241,7 @@ internal sealed class GameLink : IGameLink, IDisposable
         while (true)
         {
             Require(ct);
-            Pump(until is null ? 0 : 20);
+            if (until is null) Confirm(ct); else Pump(20, ct);
             var cells = Light(basis);
             if (until is null || until(cells) || clock.ElapsedMilliseconds > ReactLimitMs) return cells;
         }
@@ -224,26 +256,26 @@ internal sealed class GameLink : IGameLink, IDisposable
         while (clock.ElapsedMilliseconds < ResultLimitMs)
         {
             Require(ct);
-            Pump(20);
+            Pump(20, ct);
             var cells = Light(basis);
             if (!ready(cells)) { same = null; continue; }
             if (ending)
             {
                 // Brilhos passam por cima do tabuleiro sem parar: basta a leitura completa ver o que a leve viu mudar.
-                var end = Read(_latest!, ++reads);
+                var end = Read(Confirm(ct), ++reads);
                 if (end.Reading.Board is not { } e || e.Cells.Count != cells.Count || Enumerable.Range(0, cells.Count).All(i => cells[i] == e.Cells[i] || cells[i].Content == Content.Unknown
                     || cells[i] == basis.Reading.Board!.Cells[i])) return end;
                 continue;
             }
             if (same is null || !same.SequenceEqual(cells)) { (same, since) = (cells, clock.ElapsedMilliseconds); continue; }
             if (clock.ElapsedMilliseconds - since < SettledMs) continue;
-            var o = Read(_latest!, ++reads);
+            var o = Read(Confirm(ct), ++reads);
             // A leitura completa refaz tudo do zero e precisa concordar com a leve.
             if (o.Reading.Board is { } b && b.Cells.SequenceEqual(cells)) return o;
             Records.Log($"leitura completa diferente da leve: {string.Join(", ", o.Reading.Board is { } d && d.Cells.Count == cells.Count ? Enumerable.Range(0, cells.Count).Where(i => d.Cells[i] != cells[i]).Take(5).Select(i => $"L{i / d.Cols + 1} C{i % d.Cols + 1} {cells[i].Content} {cells[i].Number} -> {d.Cells[i].Content} {d.Cells[i].Number}") : [o.Reading.Failure ?? "?"])}");
             same = null;
         }
-        return Read(_latest!, ++reads);
+        return Read(Confirm(ct), ++reads);
     }
 
     // ------------------------------------------------------------ entre partidas (modo contínuo)
@@ -256,12 +288,12 @@ internal sealed class GameLink : IGameLink, IDisposable
         Require(ct);
         Focus(ct);
         var clock = Stopwatch.StartNew();
-        while (clock.ElapsedMilliseconds < LookMs) { Require(ct); Pump(50); }
-        if (_latest is null) return new Screen(ScreenKind.Unknown);
-        var shot = GameArea(_latest);
+        while (clock.ElapsedMilliseconds < LookMs) { Require(ct); Pump(50, ct); }
+        if (Latest is null) return new Screen(ScreenKind.Unknown);
+        var shot = GameArea(Confirm(ct));
         if (DialogReader.NewGameButton(shot.Bgra, shot.Width, shot.Height) is { } at)
-            return new Screen(ScreenKind.NewGame, new Observation(new Reading(null, null, [], null, "", "Diálogo de vitória.", [], default), new Source(_latest, default, shot)), at);
-        var o = Read(_latest);
+            return new Screen(ScreenKind.NewGame, new Observation(new Reading(null, null, [], null, "", "Diálogo de vitória.", [], default), new Source(Latest, default, shot)), at);
+        var o = Read(Latest);
         return new Screen(o.Reading is { Board: not null, Grid: { } g } && !Covered(g) ? ScreenKind.Board : ScreenKind.Unknown, o);
     }
 
@@ -272,11 +304,10 @@ internal sealed class GameLink : IGameLink, IDisposable
         // O botão precisa continuar ali no instante do clique: uma propaganda pode surgir por cima a qualquer momento.
         return _clicker.Click(_stamp, x, y, Press.Left, () =>
         {
-            Pump(0);
-            var shot = GameArea(_latest!);
+            var shot = GameArea(Confirm(ct));
             return DialogReader.NewGameButton(shot.Bgra, shot.Width, shot.Height) is var (nx, ny) && Math.Abs(nx - x) <= 4 && Math.Abs(ny - y) <= 4;
         }, ct);
     }
 
-    public void Dispose() { _clicker.RestoreCursor(); _capture.Dispose(); _guard.Dispose(); }
+    public void Dispose() { try { _clicker.RestoreCursor(); _capture.Dispose(); } finally { _guard.Dispose(); } }
 }

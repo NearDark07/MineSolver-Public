@@ -25,14 +25,13 @@ internal sealed record Snapshot(byte[] Bgra, int Width, int Height, string Origi
         return new Snapshot(px, b.PixelWidth, b.PixelHeight, Path.GetFileName(path));
     }
 
-    public void SavePng(string path) => SavePng(ToBitmap(), path);
+    public void SavePng(Stream to) => SavePng(ToBitmap(), to);
 
-    public static void SavePng(BitmapSource bitmap, string path)
+    public static void SavePng(BitmapSource bitmap, Stream to)
     {
         var e = new PngBitmapEncoder();
         e.Frames.Add(BitmapFrame.Create(bitmap));
-        using var s = File.Create(path);
-        e.Save(s);
+        e.Save(to);
     }
 
     /// <summary>Verifica se o jogo está pronto para captura, sem capturar nem alterar a janela.</summary>

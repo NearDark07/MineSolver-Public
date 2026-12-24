@@ -15,7 +15,7 @@ public sealed record RunResult(StopReason Reason, string Message, int Moves, Obs
     public RunResult WithSource(string source) => this with { Message = Message.Replace(ByUser, source) };
 }
 
-/// <summary>Contagem de uma execução, para o registro e as comparações de desempenho.</summary>
+/// <summary>Contagem de uma execução, para o registro.</summary>
 public sealed class RunStats
 {
     /// <summary>Reconhecimentos completos e análises matemáticas.</summary>
@@ -56,7 +56,8 @@ public sealed class AutoPlayer(IGameLink link)
     private readonly HashSet<int> _mines = [];
     /// <summary>
     /// Quanto faltava para o objetivo na primeira leitura desta partida, quantas bandeiras ou detonações já havia ali e quantas
-    /// jogadas foram feitas desde então. Vale entre um “Continuar” e outro, porque o quadro do jogo demora a atualizar.
+    /// jogadas foram feitas desde então. Entre um “Continuar” e outro só vale se um número já revelado se repetir, porque o quadro
+    /// do jogo demora a atualizar. Serve só para saber quando parar; nenhuma conclusão sobre as casas depende dele.
     /// </summary>
     private int? _goal;
     private int _marks, _done;
@@ -65,14 +66,14 @@ public sealed class AutoPlayer(IGameLink link)
     private int? _taps, _lives;
     /// <summary>Estado temporário da partida atual: total de minas e quantidade de baús vistos no começo.</summary>
     private readonly MineTotal _total = new();
-    private int? _chests;
+    private readonly StartingCount _chests = new();
 
     /// <summary>Números que o usuário conferiu na tela, além dos que a leitura já marca como validados.</summary>
     public ISet<int> Confirmed { get; } = new HashSet<int>();
     public bool PlaceFlags { get; set; }
-    /// <summary>Maior lote permitido. 1 reproduz o ciclo antigo, de uma jogada por análise; serve para comparação.</summary>
+    /// <summary>Maior lote permitido; 1 faz uma análise para cada jogada.</summary>
     public int MaxBatch { get; set; } = int.MaxValue;
-    /// <summary>Caça ao Tesouro: abre primeiro as casas que informam sobre as candidatas. Desligar serve para comparação.</summary>
+    /// <summary>Caça ao Tesouro: abre primeiro as casas que informam sobre as candidatas.</summary>
     public bool TreasureFirst { get; set; } = true;
     /// <summary>Caça ao Tesouro: permite um palpite no padrão do tesouro quando não há jogada garantida. Desligado por padrão.</summary>
     public bool GuessTreasure { get; set; }
@@ -106,26 +107,35 @@ public sealed class AutoPlayer(IGameLink link)
     /// <summary>Números presentes na leitura que não podem fundamentar jogadas.</summary>
     public int[] Untrusted(Reading reading) => [.. reading.UnverifiedNumbers.Where(n => !Confirmed.Contains(n))];
 
-    public Analysis Analyze(Reading reading)
+    /// <summary>Análise de uma leitura avulsa: nada garante que ela seja da mesma partida que a anterior.</summary>
+    public Analysis Analyze(Reading reading) => Analyze(reading, false);
+
+    private Analysis Analyze(Reading reading, bool continues)
     {
         var no = Untrusted(reading);
-        return Analyzer.Analyze(reading.Board!, null, n => !no.Contains(n), Mode, _total, ChestsLeft(reading));
+        return Analyzer.Analyze(reading.Board!, null, n => !no.Contains(n), Mode, _total, ChestsLeft(reading, continues), continues);
     }
 
-    /// <summary>Baús que faltam. O quadro pode atrasar, então um baú já visto aberto também é descontado.</summary>
-    private int? ChestsLeft(Reading reading)
+    /// <summary>
+    /// Baús que faltam. O quadro pode atrasar, então um baú já visto aberto também é descontado. Se já há baú aberto e não se sabe
+    /// quantos havia no começo desta partida, o número é desconhecido: contar um a mais produziria provas falsas.
+    /// </summary>
+    private int? ChestsLeft(Reading reading, bool continues = false)
     {
-        if (Mode != GameMode.Treasure || reading.Side.Boxed is not { } shown) return null;
-        var found = reading.Board!.Count(Content.Treasure);
-        if (found == 0) _chests = shown;
-        return Math.Max(0, Math.Min(shown, (_chests ?? shown) - found));
+        if (Mode != GameMode.Treasure || reading.Side.Boxed is not { } shown || reading.Board is not { } b || b.Count(Content.Unknown) > 0)
+        {
+            if (!continues) _chests.Break();
+            return null;
+        }
+        var found = b.Count(Content.Treasure);
+        return _chests.Read(b, Mode, shown, found, continues) is { } total ? Math.Max(0, Math.Min(shown, total - found)) : shown == 0 ? 0 : null;
     }
 
-    /// <summary>Recomeça do zero: estado da partida, modo reconhecido e partida esperada pelo modo contínuo.</summary>
+    /// <summary>Pedido do usuário para recomeçar do zero: estado da partida, modo reconhecido e partida esperada pelo modo contínuo.</summary>
     public void Forget() { ForgetGame(); _recognised = null; _awaiting = null; }
 
     /// <summary>Partida nova: descarta o estado matemático da anterior e volta a avisar sobre cada número não validado.</summary>
-    private void ForgetGame() { _acknowledged.Clear(); _mines.Clear(); _total.Forget(); _chests = null; (_goal, _done, _played) = (null, 0, null); }
+    private void ForgetGame() { _acknowledged.Clear(); _mines.Clear(); _total.Forget(); _chests.Forget(); (_goal, _done, _played) = (null, 0, null); }
 
     private sealed record Plan(IReadOnlyList<Move> Moves, bool Guess = false, bool Opening = false);
 
@@ -258,15 +268,17 @@ public sealed class AutoPlayer(IGameLink link)
                     seen = Careful();
                 }
                 if (seen!.Reading.Board is not { } board) return End(StopReason.BoardUnavailable, seen.Reading.Failure ?? "Tabuleiro não encontrado.");
-                if (_played is not null && board.Count(Content.Unknown) == 0 && !MineTotal.SameGame(_played, board))
+                // Entre um comando e outro o usuário pode ter trocado de partida: o modo é reconhecido de novo, sem herança.
+                if (!ready) _recognised = null;
+                if (_played is not null && board.Count(Content.Unknown) == 0 && !Continuity.Possible(_played, board))
                 {
                     ForgetGame();
                     _recognised = null;
                     Noted?.Invoke("tabuleiro novo: estado da partida anterior descartado");
                 }
                 if (Identify(seen.Reading) is { } unfit) return End(unfit.Reason, unfit.Message);
-                Track(seen.Reading, board);
-                var analysis = Analyze(seen.Reading);
+                Track(seen.Reading, board, ready);
+                var analysis = Analyze(seen.Reading, ready);
                 stats.Analyses++;
                 Analyzed?.Invoke(seen, analysis);
                 if (ready)
@@ -284,7 +296,7 @@ public sealed class AutoPlayer(IGameLink link)
                 if (!plan.Moves.All(m => Allowed(seen.Reading, analysis, m.Cell, m.Press, plan))) return End(StopReason.Error, "Uma jogada fora das regras do modo foi bloqueada antes do clique.");
 
                 var basis = seen;
-                var objective = Mode == GameMode.Treasure ? ChestsLeft(basis.Reading) : Left(basis.Reading);
+                var objective = Mode == GameMode.Treasure ? ChestsLeft(basis.Reading, true) : Left(basis.Reading);
                 var lives = Lives(basis.Reading);
                 var done = new List<Move>();
                 var skipped = 0;
@@ -296,7 +308,7 @@ public sealed class AutoPlayer(IGameLink link)
                 {
                     ct.ThrowIfCancellationRequested();
                     var now = link.Glance(basis, null, ct);
-                    if (Dimmed(board, now)) { note = "o tabuleiro ficou encoberto"; break; }
+                    if (MoveCheck.Obscured(board, now)) { note = "o tabuleiro ficou encoberto"; break; }
                     if (MoveCheck.Unexplained(analysis, now, done)) { note = "o tabuleiro mudou por outro motivo"; foreign = true; break; }
                     // As faíscas da jogada anterior passam por cima das vizinhas: ilegível agora não quer dizer que mudou.
                     if (now[m.Cell].Content == Content.Unknown) now = link.Glance(basis, x => x[m.Cell].Content != Content.Unknown, ct);
@@ -374,7 +386,7 @@ public sealed class AutoPlayer(IGameLink link)
                     if (b.Reason != StopReason.Won && moves > 0 && done.Count > 0) moves--;
                     return foreign && b.Reason != StopReason.Won ? End(StopReason.UserInterference, "O tabuleiro mudou sem que a automação tivesse jogado.") : End(b.Reason, b.Message);
                 }
-                if (done.Any(m => after.Reading.Board!.Cells[m.Cell].Content == Content.Treasure) && ChestsLeft(after.Reading) == 0)
+                if (done.Any(m => after.Reading.Board!.Cells[m.Cell].Content == Content.Treasure) && ChestsLeft(after.Reading, true) == 0)
                     return End(StopReason.Won, "Tesouro encontrado: desafio cumprido.");
             }
         }
@@ -385,10 +397,6 @@ public sealed class AutoPlayer(IGameLink link)
             return End(e.Reason, e.Message);
         }
     }
-
-    /// <summary>Um aviso do jogo escurece o tabuleiro inteiro. Nenhum clique pode sair nessa hora: cairia no aviso.</summary>
-    private static bool Dimmed(VisualBoard board, IReadOnlyList<VisualCell> now)
-        => 4 * Enumerable.Range(0, now.Count).Count(i => now[i].Content == Content.Unknown && board.Cells[i].Content != Content.Unknown) > now.Count;
 
     /// <summary>
     /// Modo automático: adota o modo reconhecido e o mantém até o tabuleiro mudar. Modo manual: vale a escolha, a não ser que
@@ -413,10 +421,10 @@ public sealed class AutoPlayer(IGameLink link)
     }
 
     /// <summary>Guarda o objetivo e os toques da primeira leitura da partida, antes que o quadro comece a atrasar.</summary>
-    private void Track(Reading reading, VisualBoard board)
+    private void Track(Reading reading, VisualBoard board, bool continues)
     {
         if (board.Count(Content.Unknown) > 0) return;
-        if (_played is not null && !MineTotal.SameGame(_played, board)) (_goal, _done) = (null, 0);
+        if (_played is not null && !(continues ? Continuity.Possible(_played, board) : Continuity.Supported(_played, board))) (_goal, _done) = (null, 0);
         _played = board;
         if (_goal is null && reading.Side.Boxed is { } boxed) (_goal, _marks, _done) = (boxed, Marks(board), 0);
         if (Mode.Detonates() && reading.Side.Plain.Count == 1) _taps = Math.Min(_taps ?? int.MaxValue, reading.Side.Plain[0]);
@@ -482,7 +490,7 @@ public sealed class AutoPlayer(IGameLink link)
             return (StopReason.UnverifiedNumber, $"Surgiu um número ainda não validado: {string.Join(", ", fresh)}. Confirme se a leitura está certa, ou continue sem usá-lo.");
         }
         if (a.Solution.Status == SolveStatus.Contradiction) return (StopReason.Contradiction, a.Summary);
-        if (Mode == GameMode.Treasure && b.Count(Content.Treasure) > 0 && ChestsLeft(o.Reading) == 0) return (StopReason.Won, "Todos os tesouros já foram encontrados.");
+        if (Mode == GameMode.Treasure && b.Count(Content.Treasure) > 0 && ChestsLeft(o.Reading, true) == 0) return (StopReason.Won, "Todos os tesouros já foram encontrados.");
         if (Finished(a)) return (StopReason.Won, "A partida já está concluída.");
         // Indicadores da lateral: só valem quando lidos; na dúvida, seguem as regras do tabuleiro.
         var side = o.Reading.Side;

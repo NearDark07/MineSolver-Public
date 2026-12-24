@@ -18,6 +18,10 @@ public enum StopReason
     UnknownMode,
     /// <summary>Modo contínuo: a tela de nova partida, ou o tabuleiro novo, não apareceu no prazo.</summary>
     NoNewGame,
+    /// <summary>Não foi possível confirmar que a imagem usada ainda é a da tela.</summary>
+    CaptureLost,
+    /// <summary>Um clique foi enviado e não se sabe se chegou ou se o botão foi solto.</summary>
+    ClickUncertain,
 }
 
 public enum Press { Left, Right }
@@ -46,7 +50,7 @@ public interface IGameLink
     /// <summary>Garante o foco e devolve uma leitura nova, com o tabuleiro parado e lido duas vezes com o mesmo resultado.</summary>
     Observation Observe(CancellationToken ct);
 
-    /// <summary>Envia UM clique na casa. Devolve false, sem enviar nada, se no último instante ela não estava igual a basis.</summary>
+    /// <summary>Envia UM clique na casa. Devolve false, sem enviar nada, se no último instante, numa imagem comprovadamente atual, ela não estava igual a basis.</summary>
     bool Click(Observation basis, int row, int col, Press press, CancellationToken ct);
 
     /// <summary>

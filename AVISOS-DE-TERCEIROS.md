@@ -15,8 +15,14 @@ Microsoft indicados por endereço.
 | `D3DCompiler_47_cor3.dll`, `Microsoft.Windows.SDK.NET.dll` | [Windows SDK License](https://learn.microsoft.com/legal/windows-sdk/license) | endereço ao lado |
 
 Os arquivos das duas últimas linhas são código distribuível da Microsoft: acompanham o aplicativo sem modificação, para que ele
-funcione, e não são relicenciados. Quem redistribuir o MineSolver deve respeitar os termos desses arquivos, que não permitem, por
-exemplo, distribuí-los isoladamente.
+funcione, e não são relicenciados. A licença MIT do MineSolver não se aplica a eles. Os termos da Microsoft impõem condições a quem os
+distribui, entre elas:
+
+- distribuí-los somente como parte de um aplicativo, nunca isoladamente;
+- exigir que distribuidores e usuários finais concordem com termos que os protejam ao menos tanto quanto os da Microsoft;
+- responder perante a Microsoft por reclamações relacionadas à distribuição ou ao uso do aplicativo, nos limites de cada termo.
+
+Este resumo não substitui os termos. Quem redistribuir o pacote do MineSolver deve lê-los e cumpri-los.
 
 ## Visão computacional
 

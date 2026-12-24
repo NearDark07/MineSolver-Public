@@ -55,7 +55,8 @@ public class ModeTests
     public void TheTotalIsTheOneSeenBeforeAnyFlagOrDetonation()
     {
         var totals = new MineTotal();
-        Analysis Step(string board, int counter) => Analyzer.Analyze(VisualBoard.Parse(board, counter), mode: GameMode.Treasure, totals: totals);
+        // Cada passo é a conferência de jogadas feitas a partir do anterior.
+        Analysis Step(string board, int counter) => Analyzer.Analyze(VisualBoard.Parse(board, counter), mode: GameMode.Treasure, totals: totals, continues: true);
         Assert.Equal(3, Step("#1####", 3).TotalMines);
         Assert.Equal(3, Step("F1####", 2).TotalMines);
         Assert.Equal(3, Step("F1####", 3).TotalMines); // contador atrasado
@@ -78,7 +79,13 @@ public class ModeTests
     public void FlagsBoardsThatStartWithFlagsAddThemToTheCounter()
     {
         var totals = new MineTotal();
-        Analysis Step(string board, int counter) => Analyzer.Analyze(VisualBoard.Parse(board, counter), mode: GameMode.Flags, totals: totals);
+        var first = true;
+        Analysis Step(string board, int counter)
+        {
+            var a = Analyzer.Analyze(VisualBoard.Parse(board, counter), mode: GameMode.Flags, totals: totals, continues: !first);
+            first = false;
+            return a;
+        }
         Assert.Equal(3, Step("F1####", 2).TotalMines);
         Assert.Equal(3, Step("F1F###", 2).TotalMines); // contador atrasado
         Assert.Null(Step("F1F###", 0).TotalMines); // menos do que o total visto: não é usado

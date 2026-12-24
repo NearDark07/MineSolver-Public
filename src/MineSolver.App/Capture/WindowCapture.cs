@@ -39,11 +39,15 @@ internal sealed partial class WindowCapture : IDisposable
 
     private readonly GraphicsCaptureItem _item;
     private readonly IDirect3DDevice _device;
-    private readonly Direct3D11CaptureFramePool _pool;
-    private readonly GraphicsCaptureSession _session;
+    private Direct3D11CaptureFramePool _pool;
+    private GraphicsCaptureSession _session;
     private SizeInt32 _size;
 
-    public bool ItemClosed { get; private set; }
+    private volatile bool _closed;
+    public bool ItemClosed => _closed;
+
+    /// <summary>Quadros que o Windows guarda enquanto ninguém os lê; os seguintes se perdem.</summary>
+    public const int Buffers = 2;
 
     public WindowCapture(IntPtr hwnd)
     {
@@ -61,10 +65,30 @@ internal sealed partial class WindowCapture : IDisposable
         if (_size.Width <= 0 || _size.Height <= 0)
             throw new COMException($"CreateForWindow aceitou o HWND, mas o item tem tamanho {_size.Width}x{_size.Height}");
         _device = CreateDevice();
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _size);
-        _session = _pool.CreateCaptureSession(item);
-        _session.IsCursorCaptureEnabled = false;
-        _session.StartCapture();
+        (_pool, _session) = Open();
+    }
+
+    private (Direct3D11CaptureFramePool, GraphicsCaptureSession) Open()
+    {
+        var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, Buffers, _size);
+        GraphicsCaptureSession? session = null;
+        try
+        {
+            session = pool.CreateCaptureSession(_item);
+            session.IsCursorCaptureEnabled = false;
+            session.StartCapture();
+            return (pool, session);
+        }
+        catch { session?.Dispose(); pool.Dispose(); throw; }
+    }
+
+    /// <summary>Troca a sessão por outra da mesma janela. A nova começa enviando um quadro, mesmo que a janela esteja parada.</summary>
+    public void Restart()
+    {
+        var (pool, session) = (_pool, _session);
+        (_pool, _session) = Open();
+        session.Dispose();
+        pool.Dispose();
     }
 
     /// <summary>Próximo quadro, ou null se nenhum chegar dentro do prazo. Com prazo zero, só o que já estiver pronto.</summary>
@@ -81,7 +105,7 @@ internal sealed partial class WindowCapture : IDisposable
             {
                 // A janela mudou de tamanho: este quadro pode estar cortado, então é descartado.
                 _size = content;
-                _pool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, _size);
+                _pool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, Buffers, _size);
                 continue;
             }
             return Copy(f);
@@ -116,7 +140,7 @@ internal sealed partial class WindowCapture : IDisposable
         finally { Marshal.Release(ctx); Marshal.Release(dev); }
     }
 
-    private void OnClosed(GraphicsCaptureItem sender, object args) => ItemClosed = true;
+    private void OnClosed(GraphicsCaptureItem sender, object args) => _closed = true;
 
     public void Dispose()
     {

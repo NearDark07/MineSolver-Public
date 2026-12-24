@@ -43,6 +43,22 @@ public class BatchTests(ITestOutputHelper output)
         Assert.Equal(0, b.Dropped);
     }
 
+    /// <summary>O contador de minas atrasa depois de marcar bandeiras: isso não pode mudar nenhuma conclusão nem parar a partida.</summary>
+    [Fact]
+    public void ALateMineCounterDoesNotChangeTheGame()
+    {
+        for (var s = 0; s < 400; s++)
+        {
+            var (g1, plain, _) = Play(FakeGame.Random(s, 9, 9, 10), setup: p => p.PlaceFlags = true);
+            var late = FakeGame.Random(s, 9, 9, 10);
+            late.LateCounter = true;
+            var (g2, r, _) = Play(late, setup: p => p.PlaceFlags = true);
+            Assert.False(g2.Lost);
+            Assert.Equal(plain.Reason, r.Reason);
+            Assert.Equal(g1.State, g2.State);
+        }
+    }
+
     /// <summary>A cascata aparece aos poucos: nenhum clique pode cair numa casa que ela ainda vai abrir.</summary>
     [Fact]
     public void CascadesInProgressNeverReceiveAClick()

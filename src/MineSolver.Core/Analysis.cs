@@ -22,14 +22,15 @@ public sealed record Analysis(VisualBoard Board, Solution Solution, int? TotalMi
 public static class Analyzer
 {
     /// <param name="trusted">Números que podem fundamentar conclusões; null = todos. Os demais contam só como casa aberta.</param>
-    /// <param name="totals">Memória do total de minas da partida atual nos desafios; sem ela, só vale o que este tabuleiro mostra.</param>
+    /// <param name="totals">Memória do total de minas da partida atual; sem ela, só vale o que este tabuleiro mostra.</param>
     /// <param name="chests">Baús que faltam, na Caça ao Tesouro.</param>
+    /// <param name="continues">Este tabuleiro é a conferência das próprias jogadas, a partir do anterior: é a mesma partida.</param>
     public static Analysis Analyze(VisualBoard b, SolverLimits? limits = null, Func<int, bool>? trusted = null, GameMode mode = GameMode.Normal,
-        MineTotal? totals = null, int? chests = null)
+        MineTotal? totals = null, int? chests = null, bool continues = false)
     {
-        var (total, note) = mode == GameMode.Normal ? Total(b) : (totals ?? new MineTotal()).Read(b, mode);
+        var (total, note) = (totals ?? new MineTotal()).Read(b, mode, continues);
         // O motor recebe só as minas ainda escondidas.
-        if (mode != GameMode.Normal) total -= b.Count(Content.Detonated);
+        total -= b.Count(Content.Detonated);
         // Bandeira e "?" valem o mesmo que fechada: não provam nada. Desconhecida entra como "talvez mina", a hipótese
         // mais ampla, então nenhuma conclusão depende de adivinhar o que é. X não tem mina nem número. Mina detonada é
         // mina certa: sai da conta dos números vizinhos.
@@ -101,15 +102,5 @@ public static class Analyzer
             summary = $"{hunt.Candidates.Count} casas candidatas ao tesouro e nenhuma comprovada. O MineSolver não adivinha.";
         if (s.Status == SolveStatus.Incomplete) summary += " " + s.Message;
         return new Analysis(b, s, total, note, list, summary) { Mode = mode, Treasure = hunt };
-    }
-
-    private static (int?, string) Total(VisualBoard b)
-    {
-        if (b.MineCounter is not { } counter) return (null, "contador não reconhecido; total de minas não usado");
-        if (b.Cells.Any(c => c.IsBlocked)) return (null, "há posições X; total de minas não usado");
-        // Uma casa não reconhecida pode ser uma bandeira, o que mudaria a conta.
-        if (b.Count(Content.Unknown) is var u and > 0) return (null, $"{u} casas não reconhecidas; total de minas não usado");
-        var flags = b.Count(Content.Flag);
-        return (counter + flags, $"{counter + flags} minas ({counter} no contador + {flags} {(flags == 1 ? "bandeira" : "bandeiras")})");
     }
 }

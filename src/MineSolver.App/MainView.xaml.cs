@@ -114,12 +114,13 @@ public partial class MainView : UserControl
         if (d.ShowDialog() == true) await Busy(async () => { SetShot(await Task.Run(() => Snapshot.FromFile(d.FileName))); await AnalyzeAsync(); });
     }
 
-    private void OnSave(object s, RoutedEventArgs e)
+    private async void OnSave(object s, RoutedEventArgs e) => await Busy(async () =>
     {
-        if (_shot is null) return;
-        try { StatusText.Text = $"Captura salva em {Records.Keep(_shot, _reading, null)}"; }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { StatusText.Text = $"Não foi possível salvar: {x.Message}"; }
-    }
+        if (_shot is not { } shot) return;
+        var reading = _reading;
+        var kept = await Task.Run(() => Records.Keep(shot, reading, null));
+        StatusText.Text = kept.Saved ? $"Captura salva em {kept.Path}" : $"Não foi possível salvar a captura: {kept.Error}";
+    });
 
     private bool _busy;
 
@@ -132,6 +133,14 @@ public partial class MainView : UserControl
         catch (Exception x) { StatusText.Text = x.Message; }
         finally { _busy = false; Buttons(); }
     }
+
+    /// <summary>Repete a análise da leitura atual fora da thread da tela: no Tesouro ela pode levar alguns segundos.</summary>
+    private Task ReanalyzeAsync() => Busy(async () =>
+    {
+        if (_reading is not { Board: not null } r) return;
+        var manual = Manual;
+        Show(r, await Task.Run(() => Conclude(r, manual)));
+    });
 
     private void Buttons()
     {
@@ -169,15 +178,15 @@ public partial class MainView : UserControl
     private GameMode? _shown;
 
     /// <summary>Trocar de modo encerra a pausa: a próxima execução começa do zero.</summary>
-    private void OnMode(object s, SelectionChangedEventArgs e)
+    private async void OnMode(object s, SelectionChangedEventArgs e)
     {
-        if (ModeHint is null || _session.Running) return; // chamado também durante a criação da tela
+        if (ModeHint is null || _busy || _session.Running) return; // chamado também durante a criação da tela
         _session.Player.Forget();
         _shown = null;
         Hint(null);
         Finish("Automação parada", null);
-        if (_reading?.Board is not null) Show(_reading, Conclude(_reading, Manual));
-        Records.Log($"modo escolhido: {Manual?.Label() ?? "Automático"}");
+        if (IsLoaded) Records.Log($"modo escolhido: {Manual?.Label() ?? "Automático"}");
+        await ReanalyzeAsync();
     }
 
     private void Hint(GameMode? recognised)
@@ -204,16 +213,18 @@ public partial class MainView : UserControl
     private async void OnStep(object s, RoutedEventArgs e) => await Automate(true);
     private async void OnStart(object s, RoutedEventArgs e) { _session.Player.Forget(); await Automate(false); }
     private async void OnContinue(object s, RoutedEventArgs e) => await Automate(false);
-    private void OnPause(object s, RoutedEventArgs e) => _session.Stop("Pausado pelo usuário.");
+    // Stop só volta quando um clique em andamento termina; a tela não precisa esperar.
+    private void OnPause(object s, RoutedEventArgs e) => Task.Run(() => _session.Stop("Pausado pelo usuário."));
 
     private void OnEnd(object s, RoutedEventArgs e)
     {
-        _session.Stop("Automação encerrada pelo usuário.");
         _paused = _ending = true;
-        if (!_session.Running) Finish("Automação parada", null);
+        if (_session.Running) Task.Run(() => _session.Stop("Automação encerrada pelo usuário."));
+        else if (!_closingRun) Finish("Automação parada", null);
     }
 
-    private bool _ending;
+    /// <summary>O usuário encerrou; e a execução já parou, mas a tela ainda está mostrando o resultado dela.</summary>
+    private bool _ending, _closingRun;
 
     private void Finish(string state, string? message)
     {
@@ -243,15 +254,30 @@ public partial class MainView : UserControl
         var run = _session.RunAsync(single, OwnHandle);
         Buttons();
         var r = await run;
+        // Até o resultado estar na tela, nenhum outro comando começa.
+        _busy = _closingRun = true;
+        Buttons();
+        try { await Present(r, single); }
+        finally { _busy = _closingRun = false; Buttons(); }
+    }
+
+    private async Task Present(RunResult r, bool single)
+    {
         Records.Log($"fim: {r.Reason}; jogadas={r.Moves}; {r.Message}");
         Records.Log($"desempenho: {r.Stats}");
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); // esvazia as atualizações de tela pendentes
 
+        SaveResult? kept = null;
         if (r.Seen is { Source: GameLink.Source src } o)
         {
             SetShot(src.Shot);
-            Show(o.Reading, Conclude(o.Reading, Manual));
-            if (r.Keep) try { Records.Log($"captura preservada: {Records.Keep(src.Shot, o.Reading, $"{r.Reason}: {r.Message}")}"); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            var manual = Manual;
+            Show(o.Reading, await Task.Run(() => Conclude(o.Reading, manual)));
+            if (r.Keep)
+            {
+                kept = await Task.Run(() => Records.Keep(src.Shot, o.Reading, $"{r.Reason}: {r.Message}"));
+                Records.Log(kept.Saved ? $"captura preservada: {kept.Path}" : $"captura NÃO preservada: {kept.Error}");
+            }
         }
         if (r.Reason == StopReason.Won)
         {
@@ -260,14 +286,14 @@ public partial class MainView : UserControl
             SummaryText.Text = FactsText.Text = WarningText.Text = "";
         }
         var made = r.Moves == 0 ? "" : r.Moves == 1 ? " 1 jogada feita." : $" {r.Moves} jogadas feitas.";
-        if (_ending) { Finish("Automação parada", $"Encerrada pelo usuário.{made}"); return; }
-        _paused = !single && r.Reason != StopReason.Won; // "Continuar" retoma só o modo automático
+        if (_ending) { Finish("Automação parada", $"Encerrada pelo usuário.{made}{(r.Reason == StopReason.ClickUncertain ? " " + r.Message : "")}"); return; }
+        _paused = r.Reason != StopReason.Won && (!single || _paused); // "Continuar" retoma só o modo automático; uma jogada avulsa não desfaz a pausa
         AutoState.Text = r.Reason switch
         {
             StopReason.Won => "Partida concluída", StopReason.StepDone => "Jogada confirmada", StopReason.UnknownMode => "Escolha o modo",
             _ => single ? "Jogada não concluída" : "Automação pausada",
         };
-        AutoText.Text = r.Message + made + (r.Keep ? " A captura foi preservada." : "");
+        AutoText.Text = r.Message + made + (kept is null ? "" : kept.Saved ? " A captura foi preservada." : " Não foi possível gravar a captura desta tela.");
         AutoText.Visibility = Visibility.Visible;
         StatusText.Text = MinesNote(o: r.Seen);
         if (_reading is not null && _session.Player.Untrusted(_reading) is { Length: > 0 } doubt)
@@ -276,7 +302,6 @@ public partial class MainView : UserControl
             ConfirmButton.Tag = doubt;
             ConfirmButton.Visibility = Visibility.Visible;
         }
-        Buttons();
     }
 
     /// <summary>Quantas minas foram comprovadas e quantas delas estão marcadas no jogo.</summary>
@@ -290,18 +315,20 @@ public partial class MainView : UserControl
             : $"Minas comprovadas nesta partida: {known.Count} ({marked} marcadas no jogo).";
     }
 
-    private void OnConfirm(object s, RoutedEventArgs e)
+    private async void OnConfirm(object s, RoutedEventArgs e)
     {
-        if (ConfirmButton.Tag is not int[] numbers || _shot is null || _reading is null) return;
+        if (_busy || _session.Running || ConfirmButton.Tag is not int[] numbers || _shot is not { } shot || _reading is not { } reading) return;
         foreach (var n in numbers) _session.Player.Confirmed.Add(n);
-        try
-        {
-            ConfirmedNumbers.Save(_session.Player.Confirmed);
-            Records.Log($"números confirmados pelo usuário: {string.Join(", ", numbers)}; captura {Records.Keep(_shot, _reading, $"números confirmados: {string.Join(", ", numbers)}")}");
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { StatusText.Text = $"Confirmado só até fechar o aplicativo: {x.Message}"; }
         ConfirmButton.Visibility = Visibility.Collapsed;
-        Show(_reading, Conclude(_reading, Manual));
+        var list = string.Join(", ", numbers);
+        string? unsaved = null;
+        try { ConfirmedNumbers.Save(_session.Player.Confirmed); }
+        catch (Exception x) when (ManagedFiles.IsDisk(x)) { unsaved = x.Message; }
+        await ReanalyzeAsync();
+        var kept = await Task.Run(() => Records.Keep(shot, reading, $"números confirmados: {list}"));
+        Records.Log($"números confirmados pelo usuário: {list}; {(kept.Saved ? $"captura {kept.Path}" : $"captura NÃO preservada: {kept.Error}")}");
+        if (unsaved is not null) StatusText.Text = $"Confirmado só até fechar o aplicativo: {unsaved}";
+        else if (!kept.Saved) StatusText.Text = "Número confirmado. Não foi possível gravar a captura desta tela.";
     }
 
     internal void StopForClosing() => _session.Stop("Aplicativo fechado.");

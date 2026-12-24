@@ -68,4 +68,16 @@ internal static class Win32
         if (n == 2 && Send(up) != 1) Send(up);
         return n >= 2;
     }
+
+    /// <summary>
+    /// Liberação defensiva, quando a soltura de um clique não foi confirmada: solta o botão se ele ainda consta como pressionado.
+    /// Soltar nunca abre nem marca nada por si; o clique não é refeito.
+    /// </summary>
+    /// <returns>true se o botão constava como pressionado e a soltura foi enviada de novo.</returns>
+    public static bool ReleaseIfHeld(bool left)
+    {
+        var physicalLeft = left != Swapped;
+        if (GetAsyncKeyState(physicalLeft ? 1 : 2) >= 0) return false;
+        return Send(Mouse(physicalLeft ? LUP : RUP)) == 1;
+    }
 }

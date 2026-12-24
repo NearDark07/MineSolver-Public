@@ -22,6 +22,10 @@ public static class MoveCheck
         => !Enumerable.Range(0, now.Count).Any(i => now[i] is { Content: Content.Open, Number: 0 } && board.Cells[i].Content != Content.Open
             && Solver.Neighbors(board.Rows, board.Cols, i).Any(j => !now[j].IsBlocked && now[j].Content is Content.Closed or Content.Unknown));
 
+    /// <summary>Um aviso ou uma propaganda cobre boa parte do tabuleiro. Nenhum clique pode sair nessa hora: cairia nele.</summary>
+    public static bool Obscured(VisualBoard board, IReadOnlyList<VisualCell> now)
+        => 4 * Enumerable.Range(0, now.Count).Count(i => now[i].Content == Content.Unknown && board.Cells[i].Content != Content.Unknown) > now.Count;
+
     /// <summary>Alteração legível que as jogadas já feitas não explicam: o restante do lote deixa de valer.</summary>
     public static bool Unexplained(Analysis before, IReadOnlyList<VisualCell> now, IReadOnlyList<Move> done)
     {

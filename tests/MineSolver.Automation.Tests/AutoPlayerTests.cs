@@ -176,6 +176,7 @@ public class AutoPlayerTests(ITestOutputHelper output)
     [InlineData(StopReason.WindowChanged)]
     [InlineData(StopReason.Covered)]
     [InlineData(StopReason.ClickRefused)]
+    [InlineData(StopReason.CaptureLost)]
     public void LinkRefusalsStopWithTheirReason(StopReason reason)
     {
         var r = Broken(x => x.BeforeClick = _ => throw new GameStopException(reason, "teste"), out var g);

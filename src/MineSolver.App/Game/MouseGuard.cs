@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MineSolver.App.Capture;
+using MineSolver.Automation;
 
 namespace MineSolver.App.Game;
 
@@ -15,14 +16,16 @@ internal sealed class MouseGuard : IDisposable
         public readonly int X = x, Y = y;
         public readonly Func<string?> Check = check;
         public readonly ManualResetEventSlim Released = new();
-        public string? Blocked;
-        public bool Pressed;
+        public volatile string? Blocked;
+        public volatile bool Pressed, Late;
     }
 
     private readonly Thread _thread;
     private readonly IntPtr _game;
     private uint _threadId;
-    private long _lastUser;
+    private long _lastUser, _lastPress;
+    /// <summary>Bem abaixo do prazo em que o Windows desiste de um filtro (300 ms por padrão).</summary>
+    private static readonly TimeSpan SlowHook = TimeSpan.FromMilliseconds(150);
     private int _ownMoves, _touched;
     private volatile Expected? _expected;
     private bool _swallowUp;
@@ -30,6 +33,8 @@ internal sealed class MouseGuard : IDisposable
     /// <summary>O usuário pressionou um botão do mouse dentro da janela do jogo.</summary>
     public bool UserClickedGame => Volatile.Read(ref _touched) != 0;
     public int OwnMoves => Volatile.Read(ref _ownMoves);
+    /// <summary>Desde que o usuário pressionou um botão, em qualquer lugar.</summary>
+    public TimeSpan SinceUserPress => Volatile.Read(ref _lastPress) is var t and not 0 ? Stopwatch.GetElapsedTime(t) : TimeSpan.MaxValue;
     public TimeSpan SinceUserActivity => Volatile.Read(ref _lastUser) is var t and not 0 ? Stopwatch.GetElapsedTime(t) : TimeSpan.MaxValue;
 
     public MouseGuard(IntPtr gameWindow)
@@ -64,6 +69,7 @@ internal sealed class MouseGuard : IDisposable
         if (d.Extra != Win32.Signature)
         {
             Volatile.Write(ref _lastUser, Stopwatch.GetTimestamp());
+            if (down) Volatile.Write(ref _lastPress, Stopwatch.GetTimestamp());
             if (down && Native.GetAncestor(Native.WindowFromPoint(d.P), Native.GA_ROOT) == _game) Interlocked.Exchange(ref _touched, 1);
             return Win32.CallNextHookEx(0, code, w, l);
         }
@@ -73,11 +79,12 @@ internal sealed class MouseGuard : IDisposable
         {
             var e = _expected;
             string? why;
+            var asked = Stopwatch.GetTimestamp();
             try { why = e is null ? "clique não solicitado" : d.P.X != e.X || d.P.Y != e.Y ? $"o cursor foi desviado para ({d.P.X},{d.P.Y})" : e.Check(); }
             catch (Exception x) { why = x.Message; }
             if (why is not null)
             {
-                if (e is not null) e.Blocked = why;
+                if (e is not null) { e.Late = Stopwatch.GetElapsedTime(asked) > SlowHook; e.Blocked = why; }
                 _swallowUp = true;
                 return 1;
             }
@@ -92,16 +99,16 @@ internal sealed class MouseGuard : IDisposable
     }
 
     /// <summary>Executa send com a conferência final armada.</summary>
-    /// <returns>Se o clique foi entregue no ponto e, se não, por quê.</returns>
-    public (bool Delivered, string? Why) Guarded(int x, int y, Func<string?> check, Func<bool> send)
+    /// <returns>Se o clique foi entregue no ponto, se certamente não foi, ou se não há como saber; e por quê.</returns>
+    public (Delivery Result, string? Why) Guarded(int x, int y, Func<string?> check, Func<bool> send)
     {
         var e = new Expected(x, y, check);
         _expected = e;
         try
         {
-            if (!send()) return (false, "O Windows recusou o envio do clique.");
-            e.Released.Wait(300);
-            return e.Blocked is not null ? (false, $"Clique descartado antes de chegar ao jogo: {e.Blocked}") : (e.Pressed, e.Pressed ? null : "Não foi possível confirmar a entrega do clique. Ele não será repetido.");
+            var sent = send();
+            var released = sent && e.Released.Wait(300);
+            return DeliveryRules.Judge(sent, e.Blocked, e.Pressed, released, e.Late);
         }
         finally { _expected = null; }
     }

@@ -69,7 +69,8 @@ internal sealed class Clicker(GameWindow game, MouseGuard guard, Action<string>?
             if (Win32.AnyButtonDown) throw new GameStopException(StopReason.UserInterference, "Há um botão do mouse pressionado.");
 
             StopReason reason = StopReason.UserInterference;
-            var (delivered, why) = guard.Guarded(x, y,
+            var before = Stopwatch.GetTimestamp();
+            var (result, why) = guard.Guarded(x, y,
                 () =>
                 {
                     if (ct.IsCancellationRequested) return "interrompido";
@@ -82,8 +83,17 @@ internal sealed class Clicker(GameWindow game, MouseGuard guard, Action<string>?
             // O cursor fica onde está: o jogo pode ler a posição só no quadro seguinte ao clique.
             _lastPoint = p;
             // Registrado ainda dentro da trava: "parada pedida" só é escrita depois dela, então a ordem do registro é a ordem real.
-            if (delivered) log?.Invoke($"clique entregue em ({x},{y}) ({(press == Press.Left ? "esquerdo" : "direito")})");
-            if (!delivered)
+            if (result == Delivery.Delivered) log?.Invoke($"clique entregue em ({x},{y}) ({(press == Press.Left ? "esquerdo" : "direito")})");
+            if (result == Delivery.Uncertain)
+            {
+                // Um botão pressionado pelo usuário depois do envio não é tocado.
+                var user = guard.SinceUserPress < Stopwatch.GetElapsedTime(before);
+                var freed = !user && Win32.ReleaseIfHeld(press == Press.Left);
+                log?.Invoke($"clique sem confirmação em ({x},{y}); liberação defensiva: {(user ? "não, o mouse está em uso" : freed ? "enviada" : "desnecessária, o botão já está solto")}");
+                // Antes de qualquer pedido de parada: quem interrompe precisa saber que pode ter havido um clique.
+                throw new GameStopException(StopReason.ClickUncertain, why!);
+            }
+            if (result == Delivery.Discarded)
             {
                 ct.ThrowIfCancellationRequested();
                 throw new GameStopException(reason, why!);

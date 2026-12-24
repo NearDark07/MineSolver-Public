@@ -173,10 +173,15 @@ internal sealed class FakeGame : IGameLink
         if (RevealMinesAtEnd && Over) for (var i = 0; i < cells.Length; i += 1 + i % 2) if (Mines[i]) cells[i] = VisualCell.Unknown;
         if (Distort is not null) cells = Distort(this, cells);
         var counter = Mines.Count(m => m) - State.Count(s => s == Content.Flag || Lives is not null && s == Content.Detonated);
+        if (LateCounter) counter = _shownCounter ?? counter;
         return new Observation(new Reading(new VisualBoard(Rows, Cols, cells, counter), null,
             cells.Select(c => new CellReading(c, 1, "", c.Content != Content.Open || Verified.Contains(c.Number))).ToArray(), counter, "", null, [], default)
             { Side = new SideNumbers(Shown(), Lives is { } l ? [counter, l] : Taps is { } t ? [t] : []), Mode = Recognised, ModeNote = "sem provas suficientes" });
     }
+
+    /// <summary>Depois das jogadas, o contador de minas ainda mostra o valor de antes delas.</summary>
+    public bool LateCounter;
+    private int? _shownCounter, _before;
 
     private int? Shown()
     {
@@ -190,6 +195,8 @@ internal sealed class FakeGame : IGameLink
         ct.ThrowIfCancellationRequested();
         Observations++;
         Spread(int.MaxValue);
+        _before = Mines.Count(m => m) - State.Count(s => s == Content.Flag);
+        _shownCounter = null; // entre um comando e outro já houve tempo de atualizar
         // O diálogo de vitória cobre o tabuleiro: não há o que ler.
         if (OffersNewGame && Over) return new Observation(new Reading(null, null, [], null, "", "Tabuleiro não encontrado.", [], default));
         return Snapshot();
@@ -245,6 +252,9 @@ internal sealed class FakeGame : IGameLink
         ct.ThrowIfCancellationRequested();
         Spread(int.MaxValue);
         Observations++;
+        var late = _before;
+        _before = Mines.Count(m => m) - State.Count(s => s == Content.Flag);
+        _shownCounter = late;
         return HideAfterClick ? new Observation(new Reading(null, null, [], null, "", "Tabuleiro não encontrado.", [], default)) : Snapshot();
     }
 }

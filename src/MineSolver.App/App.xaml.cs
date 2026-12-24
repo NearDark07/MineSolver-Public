@@ -50,7 +50,7 @@ public partial class App : Application
             view.UpdateLayout();
             var b = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             b.Render(view);
-            Snapshot.SavePng(b, output);
+            using (var file = File.Create(output)) Snapshot.SavePng(b, file);
             File.WriteAllText(Path.ChangeExtension(output, ".txt"), view.Report());
             return 0;
         }

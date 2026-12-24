@@ -8,9 +8,9 @@ Os testes não interagem com a área de trabalho e não precisam do jogo instala
 
 | Projeto | O que verifica |
 | --- | --- |
-| `MineSolver.Core.Tests` | Solver comparado com força bruta em tabuleiros sorteados, casos conhecidos, regras dos modos, Caça ao Tesouro e regiões não jogáveis |
+| `MineSolver.Core.Tests` | Solver comparado com força bruta em tabuleiros sorteados, casos conhecidos, regras dos modos, Caça ao Tesouro, regiões não jogáveis e continuidade do total de minas entre leituras |
 | `MineSolver.Vision.Tests` | Leitura de telas sintéticas em várias dimensões e escalas: casas, contadores, modos, diálogo de vitória, obstruções e recusas |
-| `MineSolver.Automation.Tests` | Execução em um jogo simulado: lotes, paradas, objetivos dos desafios, modo contínuo e palpites opcionais |
+| `MineSolver.Automation.Tests` | Execução em um jogo simulado: lotes, paradas, troca de partida, objetivos dos desafios, modo contínuo e palpites opcionais. Também a atualidade da captura, com quadros simulados, as regras de entrega dos cliques e a gravação e retenção de arquivos |
 
 ## Imagens sintéticas
 
@@ -20,9 +20,10 @@ as recusas, mas não medem a semelhança das formas com o jogo.
 
 ## Testes que não acompanham o repositório
 
-A leitura também é verificada em um conjunto de capturas reais, mantido em ambiente privado por conter elementos visuais do jogo e
-dados de perfil. Esse conjunto não é distribuído, e seus resultados não podem ser reproduzidos somente com este repositório.
+A leitura também é verificada em um conjunto de capturas reais, que não é distribuído por conter elementos visuais do
+jogo. Os resultados não podem ser reproduzidos somente com este repositório.
 
-A interface gráfica e o envio de cliques não têm cobertura automatizada; são validados manualmente no jogo.
+A interface gráfica, a captura do Windows e o envio de cliques não têm cobertura automatizada; são validados manualmente no jogo. As
+decisões tomadas a partir deles são testadas com dados simulados.
 
 Ao alterar a leitura, confira o resultado no jogo com **Capturar e analisar (F5)**, que não envia cliques.

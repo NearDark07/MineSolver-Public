@@ -5,7 +5,7 @@ lógica exata e, quando solicitado, executa as jogadas.
 
 Foi desenvolvido especificamente para esse jogo. Outras versões de Campo Minado não foram testadas.
 
-Versão atual: **1.0.1** ([histórico de versões](CHANGELOG.md))
+Versão atual: **1.0.2** ([histórico de versões](CHANGELOG.md))
 
 ![Interface do MineSolver com um tabuleiro de demonstração](docs/imagens/interface.png)
 
@@ -21,8 +21,8 @@ Versão atual: **1.0.1** ([histórico de versões](CHANGELOG.md))
   conclusões, sem clicar.
 - **Primeira jogada opcional:** com o tabuleiro ainda fechado, pode abrir a primeira casa.
 - **Modo contínuo opcional:** depois de vencer uma partida Normal, seleciona "Novo Jogo" e prossegue.
-- **Interrupção por F8:** a tecla funciona em qualquer momento da execução, mesmo sem foco no aplicativo. Um clique seu na janela do jogo ou a troca de
-  janela também interrompem a execução.
+- **Interrupção por F8:** a tecla é global e funciona mesmo sem foco no aplicativo; um clique já em andamento pode terminar. Um
+  clique seu na janela do jogo ou a troca de janela também interrompem a execução.
 - **Temas claro e escuro.**
 
 O MineSolver funciona localmente. Não usa inteligência artificial para jogar, não depende de API externa e não acessa a internet.
@@ -37,11 +37,11 @@ Não é necessário instalar o .NET: o pacote distribuído já contém tudo o qu
 
 ## Instalação
 
-1. Baixe `MineSolver-v1.0.1-win-x64.zip` na página de versões do repositório.
+1. Baixe `MineSolver-v1.0.2-win-x64.zip` na página de versões do repositório.
 2. Se desejar, compare o SHA-256 do arquivo com o valor publicado em `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash MineSolver-v1.0.1-win-x64.zip
+   Get-FileHash MineSolver-v1.0.2-win-x64.zip
    ```
 
 3. Extraia o conteúdo para uma pasta em que seu usuário possa gravar e execute `MineSolver.exe`.
@@ -73,23 +73,41 @@ atuam quando restam duas vidas ou mais.
 
 ### Comportamento durante a execução
 
-- Os cliques são enviados somente à janela do jogo, conferida no instante de cada clique.
-- Anúncios e telas desconhecidas não recebem cliques. O aplicativo aguarda e, passado o limite de espera, pausa e informa o motivo.
+- Antes de cada clique, o aplicativo confere a janela (identidade, posição, tamanho, foco e o que está por cima dela) e o conteúdo
+  visual: a imagem precisa ser recente, e a casa precisa estar como na análise. Se a imagem não puder ser confirmada, a execução para.
+- Quando um anúncio ou uma tela desconhecida é identificado, o aplicativo espera ou interrompe e informa o motivo.
+- Se a entrega de um clique não puder ser confirmada, a execução para e o clique não é repetido.
+- Essas conferências reduzem o risco de um clique indevido, mas não o eliminam: a leitura é visual, e o jogo pode mudar entre a
+  conferência e o clique. Acompanhe a execução; **F8**, um clique seu no jogo ou a troca de janela a interrompem.
 - O aplicativo não navega pelos menus nem escolhe modo, dificuldade ou data.
 
 ### Dados locais
 
-O MineSolver grava arquivos apenas na própria pasta:
+Durante o uso normal, o MineSolver grava arquivos apenas na própria pasta:
 
 | Item | Conteúdo |
 | --- | --- |
 | `registros` | Registro técnico das execuções, com os arquivos dos últimos dias de uso (cerca de sete) |
-| `capturas` | Capturas da janela do jogo salvas manualmente, ao confirmar números ou em algumas paradas, limitadas às 30 mais recentes |
+| `capturas` | Capturas da janela do jogo, ou imagens que você abrir e salvar, cada uma com um arquivo de texto, salvas manualmente, ao confirmar números ou em algumas paradas; limitadas às 30 mais recentes |
 | `tema.txt` | Preferência de tema |
 | `numeros-confirmados.txt` | Números confirmados manualmente na leitura |
 
-Nada é enviado pela rede. As capturas podem mostrar seu nome de jogador e sua imagem de perfil, e os registros podem conter o caminho
-da pasta em que o aplicativo está. Verifique esses arquivos antes de compartilhá-los, por exemplo ao relatar um problema.
+O limite de quantidade só apaga arquivos reconhecidos como do aplicativo, pelo nome e pelo conteúdo. Ainda assim, evite guardar
+arquivos seus nessas pastas. Os comandos de diagnóstico abaixo gravam nos arquivos indicados por quem os executa.
+
+O aplicativo não envia nada pela rede. As capturas podem mostrar seu nome de jogador e sua imagem de perfil, e os registros podem conter o caminho
+da pasta em que o aplicativo está. O resultado de `--verificar` contém o tamanho das janelas na sua tela. Verifique esses arquivos antes de compartilhá-los, por exemplo ao relatar um problema.
+
+### Diagnóstico
+
+Dois comandos opcionais funcionam sem abrir a janela do aplicativo, mover o mouse ou clicar:
+
+| Comando | O que faz |
+| --- | --- |
+| `MineSolver.exe --verificar resultado.txt` | Testa a tecla F8, a observação do mouse, a execução única e a detecção do jogo, e grava o resultado no arquivo indicado |
+| `MineSolver.exe --render imagem.png saida.png` | Analisa uma imagem e grava a interface em `saida.png` e um resumo em `saida.txt`. Com `jogo` no lugar da imagem, captura a janela do jogo |
+
+Arquivos existentes com os nomes indicados são substituídos. Detalhes em [arquitetura](docs/arquitetura.md#diagnóstico).
 
 ## Compilação
 
@@ -123,6 +141,8 @@ tela.
   marcadas.
 - O reinício automático funciona somente depois de vitórias em partidas Normais. Desafios e derrotas não são reiniciados, e um
   anúncio que precise ser fechado depende de ação manual.
+- Depois de uma pausa com bandeiras ou minas detonadas no tabuleiro, o total de minas só é usado se a tela o confirmar. Sem ele,
+  pode haver menos jogadas garantidas.
 - Animações do jogo podem impedir a leitura por alguns instantes ou causar a leitura incorreta de um número. Uma nova análise
   costuma resolver.
 - O número 8 é reconhecido por um modelo que ainda não foi confirmado em partida; quando aparece, a execução pausa para conferência.
