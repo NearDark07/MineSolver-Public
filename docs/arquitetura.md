@@ -24,7 +24,8 @@ descarta o restante do lote.
 ## Captura
 
 A janela é localizada pela identidade do pacote do jogo na Microsoft Store; títulos de janelas não são consultados. A imagem é obtida por
-`Windows.Graphics.Capture`, restrita a essa janela; não há código para captura de monitor.
+`Windows.Graphics.Capture`, restrita a essa janela; não há código para captura de monitor. As
+interfaces do Windows são chamadas diretamente (`ComRef`, `GraphicsDevice`), sem componentes do SDK do Windows.
 
 O Windows só envia quadros quando a janela muda, e descarta quadros enquanto ninguém os lê. Por isso, a falta de um quadro novo não
 prova que a tela está igual. `LiveView` aceita uma imagem como atual somente se ela foi composta há no máximo 100 ms e a fila não encheu, se chegou depois

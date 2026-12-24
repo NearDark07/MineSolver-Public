@@ -1,28 +1,16 @@
 # Avisos de terceiros
 
 A licença MIT do MineSolver cobre somente o código e os recursos próprios do projeto. O aplicativo publicado inclui os componentes
-abaixo, que continuam sob as licenças de seus autores. Os textos completos estão na pasta `licencas`, exceto os dois termos da
-Microsoft indicados por endereço.
+abaixo, que continuam sob as licenças de seus autores. Os textos completos estão na pasta `licencas`.
 
-## .NET e Windows (Microsoft)
+## .NET (Microsoft)
 
 | Componente | Licença | Texto |
 | --- | --- | --- |
-| .NET Runtime 10 | MIT | `dotnet-runtime.txt` e `dotnet-runtime-THIRD-PARTY-NOTICES.txt` |
-| Windows Desktop Runtime 10 (WPF) | MIT | `dotnet-windowsdesktop.txt` e `dotnet-windowsdesktop-THIRD-PARTY-NOTICES.txt` |
-| C#/WinRT (`WinRT.Runtime.dll`) | MIT | `CsWinRT.txt` |
-| `coreclr.dll`, `Microsoft.DiaSymReader.Native.amd64.dll`, `PresentationNative_cor3.dll`, `vcruntime140_cor3.dll`, `wpfgfx_cor3.dll` | [.NET Library License](https://dotnet.microsoft.com/dotnet_library_license.htm) | endereço ao lado |
-| `D3DCompiler_47_cor3.dll`, `Microsoft.Windows.SDK.NET.dll` | [Windows SDK License](https://learn.microsoft.com/legal/windows-sdk/license) | endereço ao lado |
+| Executável inicial do .NET 10, base de `MineSolver.exe` | MIT | `dotnet-runtime.txt` e `dotnet-runtime-THIRD-PARTY-NOTICES.txt` |
 
-Os arquivos das duas últimas linhas são código distribuível da Microsoft: acompanham o aplicativo sem modificação, para que ele
-funcione, e não são relicenciados. A licença MIT do MineSolver não se aplica a eles. Os termos da Microsoft impõem condições a quem os
-distribui, entre elas:
-
-- distribuí-los somente como parte de um aplicativo, nunca isoladamente;
-- exigir que distribuidores e usuários finais concordem com termos que os protejam ao menos tanto quanto os da Microsoft;
-- responder perante a Microsoft por reclamações relacionadas à distribuição ou ao uso do aplicativo, nos limites de cada termo.
-
-Este resumo não substitui os termos. Quem redistribuir o pacote do MineSolver deve lê-los e cumpri-los.
+O pacote não inclui o .NET. O aplicativo usa o .NET 10 Desktop Runtime, que o usuário obtém da Microsoft e instala separadamente, sob os
+termos dela. As funções do Windows são chamadas no próprio sistema; nenhum arquivo do Windows ou do SDK do Windows é distribuído.
 
 ## Visão computacional
 

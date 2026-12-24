@@ -4,12 +4,11 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>MineSolver</AssemblyName>
     <RootNamespace>MineSolver.App</RootNamespace>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Sem versão do SDK do Windows: assim o componente de projeção dele não entra no aplicativo. A captura exige o Windows 10 2004. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>true</SelfContained>
-    <!-- O runtime vai junto: o app não depende de nada instalado. Só os pacotes que ele usa são baixados. -->
-    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <!-- Usa o .NET 10 Desktop Runtime instalado; nenhum arquivo do runtime é redistribuído. -->
+    <SelfContained>false</SelfContained>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>

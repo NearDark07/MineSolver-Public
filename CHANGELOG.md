@@ -28,6 +28,8 @@ Primeira versão destinada à distribuição pública. As anteriores não tivera
 - A mensagem de captura salva só aparece depois da gravação. Uma falha é informada e não interrompe a automação.
 - A análise mostrada ao fim da execução e ao trocar de modo não bloqueia mais a janela.
 - Executar uma jogada durante uma pausa não impede mais de usar **Continuar**.
+- O pacote não inclui mais o .NET: é preciso ter o .NET 10 Desktop Runtime da Microsoft instalado. A captura chama o Windows diretamente,
+  e nenhum arquivo do SDK do Windows acompanha o aplicativo.
 - Removido código que consultava títulos de janelas.
 
 ### Alterações da versão 1.0.1 em relação à 1.0.0

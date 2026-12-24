@@ -30,24 +30,26 @@ O MineSolver funciona localmente. Não usa inteligência artificial para jogar, 
 ## Requisitos
 
 - Windows 10 versão 2004 ou superior, ou Windows 11, em 64 bits. A validação foi feita no Windows 11.
+- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) para Windows x64, da Microsoft.
 - Microsoft Minesweeper instalado pela Microsoft Store.
 - Jogo em **Português (Brasil)** e com o **tema clássico**. Outros idiomas e temas não foram validados.
 
-Não é necessário instalar o .NET: o pacote distribuído já contém tudo o que o aplicativo usa.
-
 ## Instalação
 
-1. Baixe `MineSolver-v1.0.2-win-x64.zip` na página de versões do repositório.
-2. Se desejar, compare o SHA-256 do arquivo com o valor publicado em `SHA256SUMS.txt`:
+1. Instale o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), se ainda não o tiver: na seção **.NET Desktop Runtime**, escolha **x64**. Sem ele, o
+   aplicativo não abre, e o Windows mostra um aviso com o endereço para baixá-lo.
+2. Baixe `MineSolver-v1.0.2-win-x64.zip` na página de versões do repositório.
+3. Se desejar, compare o SHA-256 do arquivo com o valor publicado em `SHA256SUMS.txt`:
 
    ```powershell
    Get-FileHash MineSolver-v1.0.2-win-x64.zip
    ```
 
-3. Extraia o conteúdo para uma pasta em que seu usuário possa gravar e execute `MineSolver.exe`.
+4. Extraia o conteúdo para uma pasta em que seu usuário possa gravar e execute `MineSolver.exe`.
 
 O executável não tem assinatura digital; por isso, o Windows pode exibir um aviso na primeira abertura. Para remover o aplicativo,
-apague a pasta: nada é instalado fora dela.
+apague a pasta: o aplicativo não instala nada fora dela. O .NET pode ser removido nas configurações do Windows, se nenhum outro programa o
+usar.
 
 ## Uso
 
