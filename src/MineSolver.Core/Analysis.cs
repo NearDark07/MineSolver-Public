@@ -86,20 +86,20 @@ public static class Analyzer
         var closed = b.Cells.Count(c => !c.IsBlocked && c.Content is Content.Closed or Content.Flag or Content.Question);
         var opens = list.Count(x => x.Kind == mode.MainAction());
         var wrongFlags = list.Count(x => x.Kind == ActionKind.RemoveFlag);
-        var summary = s.Status == SolveStatus.Contradiction ? "Contradição: " + s.Message
-            : closed == 0 ? "Não há casas fechadas."
+        var summary = s.Status == SolveStatus.Contradiction ? Texts.Contradiction(s.Message)
+            : closed == 0 ? Texts.NoClosedCells
             : opens > 0 ? mode switch
             {
-                GameMode.Flags => $"{opens} {(opens == 1 ? "mina comprovada para marcar" : "minas comprovadas para marcar")}.",
-                GameMode.Detonation => $"{opens} {(opens == 1 ? "mina comprovada para detonar" : "minas comprovadas para detonar")}.",
-                _ => $"{opens} {(opens == 1 ? "jogada garantida" : "jogadas garantidas")}.",
+                GameMode.Flags => Texts.MinesToFlag(opens),
+                GameMode.Detonation => Texts.MinesToDetonate(opens),
+                _ => Texts.SafeMoves(opens),
             }
-            : wrongFlags > 0 ? "Há bandeira em casa comprovadamente segura."
-            : "Nenhuma jogada garantida. O MineSolver não adivinha.";
+            : wrongFlags > 0 ? Texts.FlagOnSafeCell
+            : Texts.NoSafeMove;
         if (hunt is { Confirmed.Count: > 0 })
-            summary = $"Tesouro comprovado em {string.Join(", ", hunt.Confirmed.Select(i => $"L{i / b.Cols + 1} C{i % b.Cols + 1}"))}. " + summary;
+            summary = Texts.TreasureProven(string.Join(", ", hunt.Confirmed.Select(i => Texts.Cell(i / b.Cols + 1, i % b.Cols + 1)))) + summary;
         else if (hunt is { Candidates.Count: > 0 } && opens == 0 && closed > 0)
-            summary = $"{hunt.Candidates.Count} casas candidatas ao tesouro e nenhuma comprovada. O MineSolver não adivinha.";
+            summary = Texts.CandidatesNoneProven(hunt.Candidates.Count);
         if (s.Status == SolveStatus.Incomplete) summary += " " + s.Message;
         return new Analysis(b, s, total, note, list, summary) { Mode = mode, Treasure = hunt };
     }

@@ -13,14 +13,14 @@ internal static class CounterReader
     public static (int? Value, string Note) Read(Mat bgr, Grid grid)
     {
         var x0 = Math.Min(bgr.Width, (int)Math.Ceiling(grid.Right));
-        if (bgr.Width - x0 < 40) return (null, "painel do contador não visível");
+        if (bgr.Width - x0 < 40) return (null, Texts.CounterPanelHidden);
         using var side = new Mat(bgr, new Rect(x0, 0, bgr.Width - x0, bgr.Height));
         using var ink = new Ink(side, false);
 
         var icons = ink.Parts.Where(p => p.Box.Height >= 10 && ink.Score(p, Templates.Mine, 0.15) >= 0.85).ToList();
-        if (icons.Count != 1) return (null, icons.Count == 0 ? "ícone de mina não encontrado" : "mais de um ícone de mina");
+        if (icons.Count != 1) return (null, icons.Count == 0 ? Texts.MineIconMissing : Texts.MineIconMany);
         var (value, why) = ink.NumberBeside(icons[0].Box);
-        return value is { } v ? (v, $"contador lido: {v}") : (null, why);
+        return value is { } v ? (v, Texts.CounterValue(v)) : (null, why);
     }
 
     /// <summary>
@@ -160,18 +160,18 @@ internal static class CounterReader
             {
                 if (p.Box.X - end > 0.6 * icon.Height) break; // o que estiver longe não faz parte do número
                 end = p.Box.Right;
-                if (p.Box.Height < 0.6 * icon.Height || p.Box.Height > 1.15 * icon.Height) return (null, "símbolo inesperado no contador (sinal de menos?)");
+                if (p.Box.Height < 0.6 * icon.Height || p.Box.Height > 1.15 * icon.Height) return (null, Texts.CounterBadSymbol);
                 var scores = Templates.CounterDigits.Select(t => (Digit: t.Name[0] - '0', S: Score(p, t, 0.2))).OrderByDescending(t => t.S).ToArray();
                 int digit;
                 if (Holes(p) == 2) digit = 8;
                 else if (scores[0].S >= 0.78 && scores[0].S - scores[1].S >= 0.05) digit = scores[0].Digit;
                 // O “1” do quadro colorido sai mais fino e pontua pouco; vale se nada mais chegar perto.
                 else if (_colored && scores[0].S >= 0.65 && scores[0].S - scores[1].S >= 0.2) digit = scores[0].Digit;
-                else return (null, $"dígito incerto ({scores[0].Digit}: {scores[0].S:F2}, {scores[1].Digit}: {scores[1].S:F2})");
+                else return (null, Texts.CounterDigit(scores[0].Digit, scores[0].S, scores[1].Digit, scores[1].S));
                 value = value * 10 + digit;
-                if (++digits > 3) return (null, "dígitos demais no contador");
+                if (++digits > 3) return (null, Texts.CounterTooLong);
             }
-            return digits == 0 ? (null, "contador sem dígitos") : (value, "");
+            return digits == 0 ? (null, Texts.CounterNoDigits) : (value, "");
         }
 
         private int Holes(Part p)

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using MineSolver.Core;
 
 namespace MineSolver.App.Capture;
 
@@ -46,7 +47,7 @@ internal sealed unsafe partial class WindowCapture : IDisposable
             Native.SIZE size;
             Check(((delegate* unmanaged<IntPtr, Native.SIZE*, int>)item[7])(item, &size)); // IGraphicsCaptureItem.Size
             _size = size;
-            if (size.Width <= 0 || size.Height <= 0) throw new COMException($"CreateForWindow aceitou o HWND, mas o item tem tamanho {size.Width}x{size.Height}");
+            if (size.Width <= 0 || size.Height <= 0) throw new COMException(Texts.EmptyItem(size.Width, size.Height));
             (_pool, _session) = Open();
         }
         catch { item?.Dispose(); _device.Dispose(); throw; }
@@ -60,13 +61,13 @@ internal sealed unsafe partial class WindowCapture : IDisposable
         {
             byte supported;
             Check(((delegate* unmanaged<IntPtr, byte*, int>)support[6])(support, &supported));
-            if (supported == 0) throw new NotSupportedException("Windows.Graphics.Capture indisponível.");
+            if (supported == 0) throw new NotSupportedException(Texts.CaptureUnavailable);
         }
         using var interop = ComRef.Factory("Windows.Graphics.Capture.GraphicsCaptureItem", "3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
         var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760"); // IGraphicsCaptureItem
         IntPtr item;
         var hr = ((delegate* unmanaged<IntPtr, IntPtr, Guid*, IntPtr*, int>)interop[3])(interop, hwnd, &iid, &item);
-        return hr == 0 ? new ComRef(item) : throw new COMException($"CreateForWindow falhou (0x{hr:X8})", hr);
+        return hr == 0 ? new ComRef(item) : throw new COMException(Texts.CreateForWindowFailed(hr), hr);
     }
 
     private (ComRef Pool, ComRef Session) Open()

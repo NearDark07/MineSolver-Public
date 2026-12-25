@@ -33,7 +33,7 @@ internal sealed class GameLink : IGameLink, IDisposable
         if (!ready) throw new GameStopException(StopReason.BoardUnavailable, message);
         _ownWindow = ownWindow;
         _game = GameWindow.Single();
-        _stamp = WindowStamp.Read(_game) ?? throw new GameStopException(StopReason.WindowChanged, "A janela do jogo ficou indisponível.");
+        _stamp = WindowStamp.Read(_game) ?? throw new GameStopException(StopReason.WindowChanged, Texts.WindowUnavailable);
         _guard = new MouseGuard(_game.Frame);
         try { _capture = new WindowCapture(_game.Frame); }
         catch { _guard.Dispose(); throw; }
@@ -71,13 +71,13 @@ internal sealed class GameLink : IGameLink, IDisposable
     private void Require(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (WindowStamp.Read(_game) != _stamp) throw new GameStopException(StopReason.WindowChanged, "A janela do jogo mudou de posição, tamanho ou escala. Continue para usar a posição nova.");
-        if (_guard.UserClickedGame) throw new GameStopException(StopReason.UserInterference, "Houve um clique seu na janela do jogo.");
+        if (WindowStamp.Read(_game) != _stamp) throw new GameStopException(StopReason.WindowChanged, Texts.WindowMovedContinue);
+        if (_guard.UserClickedGame) throw new GameStopException(StopReason.UserInterference, Texts.YouClicked);
         if (!_focused) return;
         var now = Win32.GetForegroundWindow();
         if (now == _game.Frame) return;
-        if (now == _ownWindow) throw new GameStopException(StopReason.User, "Pausado: você voltou ao MineSolver.");
-        throw new GameStopException(StopReason.FocusLost, "O jogo perdeu o foco.");
+        if (now == _ownWindow) throw new GameStopException(StopReason.User, Texts.PausedBack);
+        throw new GameStopException(StopReason.FocusLost, Texts.FocusLost);
     }
 
     private void Focus(CancellationToken ct)
@@ -88,7 +88,7 @@ internal sealed class GameLink : IGameLink, IDisposable
         while (Win32.GetForegroundWindow() != _game.Frame)
         {
             Require(ct);
-            if (w.ElapsedMilliseconds > 2000) throw new GameStopException(StopReason.FocusLost, "O Windows não deu o foco ao jogo. Clique na barra de título do jogo e tente de novo.");
+            if (w.ElapsedMilliseconds > 2000) throw new GameStopException(StopReason.FocusLost, Texts.FocusRefused);
             Thread.Sleep(20);
         }
         _focused = true;
@@ -97,7 +97,7 @@ internal sealed class GameLink : IGameLink, IDisposable
     // ------------------------------------------------------------ imagem
 
     private Frame Sized(Frame f)
-        => f.Width == _stamp.Visible.Width && f.Height == _stamp.Visible.Height ? f : throw new GameStopException(StopReason.WindowChanged, "A janela do jogo mudou de tamanho.");
+        => f.Width == _stamp.Visible.Width && f.Height == _stamp.Visible.Height ? f : throw new GameStopException(StopReason.WindowChanged, Texts.WindowResized);
 
     /// <summary>Quadro mais novo disponível, ou null se nada chegou. Um silêncio longo exige provar que a imagem ainda é atual.</summary>
     private Frame? Pump(int waitMs, CancellationToken ct)
@@ -124,7 +124,8 @@ internal sealed class GameLink : IGameLink, IDisposable
     {
         int dx = _stamp.Content.Left - _stamp.Visible.Left, dy = _stamp.Content.Top - _stamp.Visible.Top;
         var c = f.Crop(dx, dy, _stamp.Content.Width, _stamp.Content.Height);
-        return new Snapshot(c.Bgra, c.Width, c.Height, $"captura das {DateTime.Now:HH:mm:ss}");
+        var at = DateTime.Now;
+        return new Snapshot(c.Bgra, c.Width, c.Height, () => Texts.CapturedAt(at));
     }
 
     private Observation Read(Frame f, int reads = 1)
@@ -173,11 +174,11 @@ internal sealed class GameLink : IGameLink, IDisposable
             seen = Read(Confirm(ct), ++reads);
             if (seen.Reading.Board is not { } second || first.ToString() != second.ToString() || first.MineCounter != second.MineCounter) continue; // exige duas leituras iguais
             if (second.Count(Content.Unknown) > 0 && clock.ElapsedMilliseconds < 1500) continue;             // pode ser animação
-            if (Covered(seen.Reading.Grid!)) throw new GameStopException(StopReason.Covered, "Outra janela cobre parte do tabuleiro.", seen);
+            if (Covered(seen.Reading.Grid!)) throw new GameStopException(StopReason.Covered, Texts.BoardCovered, seen);
             Require(ct);
             return seen;
         }
-        throw new GameStopException(StopReason.BoardUnavailable, seen is null ? "O jogo não enviou nenhuma imagem." : seen.Reading.Failure ?? "O tabuleiro não ficou parado.", seen);
+        throw new GameStopException(StopReason.BoardUnavailable, seen is null ? Texts.NoImage : seen.Reading.Failure ?? Texts.BoardNotStill, seen);
     }
 
     private bool Covered(Grid g)
@@ -292,7 +293,7 @@ internal sealed class GameLink : IGameLink, IDisposable
         if (Latest is null) return new Screen(ScreenKind.Unknown);
         var shot = GameArea(Confirm(ct));
         if (DialogReader.NewGameButton(shot.Bgra, shot.Width, shot.Height) is { } at)
-            return new Screen(ScreenKind.NewGame, new Observation(new Reading(null, null, [], null, "", "Diálogo de vitória.", [], default), new Source(Latest, default, shot)), at);
+            return new Screen(ScreenKind.NewGame, new Observation(new Reading(null, null, [], null, "", Texts.VictoryDialog, [], default), new Source(Latest, default, shot)), at);
         var o = Read(Latest);
         return new Screen(o.Reading is { Board: not null, Grid: { } g } && !Covered(g) ? ScreenKind.Board : ScreenKind.Unknown, o);
     }

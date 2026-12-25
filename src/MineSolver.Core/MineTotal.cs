@@ -19,15 +19,14 @@ public sealed class MineTotal
             if (!continues) _count.Break();
             return (null, why);
         }
-        if (mode == GameMode.Detonation) return No("a Detonação não mostra o total de minas; não usado");
-        if (mode == GameMode.Normal && b.Cells.Any(c => c.IsBlocked)) return No("há posições X; total de minas não usado");
-        if (b.MineCounter is not { } counter) return No("contador não reconhecido; total de minas não usado");
-        if (b.Count(Content.Unknown) is var u and > 0) return No($"{u} casas não reconhecidas; total de minas não usado");
+        if (mode == GameMode.Detonation) return No(Texts.TotalDetonation);
+        if (mode == GameMode.Normal && b.Cells.Any(c => c.IsBlocked)) return No(Texts.TotalBlocked);
+        if (b.MineCounter is not { } counter) return No(Texts.TotalNoCounter);
+        if (b.Count(Content.Unknown) is var u and > 0) return No(Texts.TotalUnknownCells(u));
         var marked = b.Count(Content.Flag) + b.Count(Content.Detonated);
         if (_count.Read(b, mode, counter, marked, continues, mayStartDone: mode is GameMode.Normal or GameMode.Flags) is not { } total)
-            return (null, marked == 0 ? "o contador não combina com o visto antes; total de minas não usado"
-                : "já há bandeiras ou minas detonadas e o total não foi visto antes delas nesta partida; não usado");
+            return (null, marked == 0 ? Texts.TotalMismatch : Texts.TotalNotSeenBefore);
         var flags = b.Count(Content.Flag);
-        return (total, $"{total} minas" + (mode == GameMode.Normal ? $" ({counter} no contador + {flags} {(flags == 1 ? "bandeira" : "bandeiras")})" : "") + (counter + marked > total ? " (o contador ainda está atrasado)" : ""));
+        return (total, Texts.TotalMines(total) + (mode == GameMode.Normal ? Texts.TotalFromCounter(counter, flags) : "") + (counter + marked > total ? Texts.CounterLate : ""));
     }
 }

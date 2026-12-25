@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using MineSolver.App.Capture;
 using MineSolver.Automation;
+using MineSolver.Core;
 
 namespace MineSolver.App.Game;
 
@@ -28,16 +29,16 @@ internal sealed class Clicker(GameWindow game, MouseGuard guard, Action<string>?
     {
         int x = expected.Content.Left + contentX, y = expected.Content.Top + contentY;
         var p = new Native.POINT { X = x, Y = y };
-        if (Native.PackageFamily(game.GamePid) != GameWindow.Family) throw new GameStopException(StopReason.WindowChanged, "A janela não pertence mais ao Microsoft Minesweeper.");
+        if (Native.PackageFamily(game.GamePid) != GameWindow.Family) throw new GameStopException(StopReason.WindowChanged, Texts.NotMinesweeperAnymore);
 
         // Rápida o bastante para ser repetida dentro do filtro do mouse, no instante da entrega.
         (StopReason, string)? Problem()
         {
-            if (WindowStamp.Read(game) is not { } now) return (StopReason.WindowChanged, "A janela do jogo ficou indisponível.");
-            if (now != expected) return (StopReason.WindowChanged, "A janela do jogo mudou de posição, tamanho ou escala.");
-            if (Win32.GetForegroundWindow() != game.Frame) return (StopReason.FocusLost, "O jogo perdeu o foco.");
-            if (Native.GetAncestor(Native.WindowFromPoint(p), Native.GA_ROOT) != game.Frame) return (StopReason.Covered, "Outra janela cobre a casa.");
-            if (guard.UserClickedGame) return (StopReason.UserInterference, "Houve um clique seu na janela do jogo.");
+            if (WindowStamp.Read(game) is not { } now) return (StopReason.WindowChanged, Texts.WindowUnavailable);
+            if (now != expected) return (StopReason.WindowChanged, Texts.WindowMoved);
+            if (Win32.GetForegroundWindow() != game.Frame) return (StopReason.FocusLost, Texts.FocusLost);
+            if (Native.GetAncestor(Native.WindowFromPoint(p), Native.GA_ROOT) != game.Frame) return (StopReason.Covered, Texts.CellCovered);
+            if (guard.UserClickedGame) return (StopReason.UserInterference, Texts.YouClicked);
             return null;
         }
         void Require() { ct.ThrowIfCancellationRequested(); if (Problem() is var (r, m)) throw new GameStopException(r, m); }
@@ -47,7 +48,7 @@ internal sealed class Clicker(GameWindow game, MouseGuard guard, Action<string>?
         while (guard.SinceUserActivity.TotalMilliseconds < IdleMs || Win32.AnyButtonDown)
         {
             Require();
-            if (wait.ElapsedMilliseconds > IdleLimitMs) throw new GameStopException(StopReason.UserInterference, "O mouse está em uso.");
+            if (wait.ElapsedMilliseconds > IdleLimitMs) throw new GameStopException(StopReason.UserInterference, Texts.MouseBusy);
             Thread.Sleep(15);
         }
 
@@ -58,22 +59,22 @@ internal sealed class Clicker(GameWindow game, MouseGuard guard, Action<string>?
             _origin ??= old;
             if (old.X == x && old.Y == y) Win32.Move(x + 1, y); // garante um movimento real, usado para confirmar que a proteção responde
             var moves = guard.OwnMoves;
-            if (!Win32.Move(x, y)) throw new GameStopException(StopReason.ClickRefused, "O Windows recusou mover o cursor.");
+            if (!Win32.Move(x, y)) throw new GameStopException(StopReason.ClickRefused, Texts.CursorRefused);
             SpinWait.SpinUntil(() => guard.OwnMoves != moves, 150);
-            if (guard.OwnMoves == moves) throw new GameStopException(StopReason.ClickRefused, "A proteção do mouse não respondeu; nenhum clique foi enviado.");
+            if (guard.OwnMoves == moves) throw new GameStopException(StopReason.ClickRefused, Texts.GuardSilent);
             Win32.GetCursorPos(out var at);
-            if (at.X != x || at.Y != y) throw new GameStopException(StopReason.UserInterference, "O mouse foi movido no instante da jogada.");
+            if (at.X != x || at.Y != y) throw new GameStopException(StopReason.UserInterference, Texts.MouseMoved);
             _lastPoint = p;
             if (!cellUnchanged()) return false;
             Require();
-            if (Win32.AnyButtonDown) throw new GameStopException(StopReason.UserInterference, "Há um botão do mouse pressionado.");
+            if (Win32.AnyButtonDown) throw new GameStopException(StopReason.UserInterference, Texts.ButtonHeld);
 
             StopReason reason = StopReason.UserInterference;
             var before = Stopwatch.GetTimestamp();
             var (result, why) = guard.Guarded(x, y,
                 () =>
                 {
-                    if (ct.IsCancellationRequested) return "interrompido";
+                    if (ct.IsCancellationRequested) return Texts.Interrupted;
                     if (Problem() is not var (r, m)) return null;
                     reason = r;
                     return m;
@@ -126,7 +127,7 @@ internal sealed class SingleRun : IDisposable
         catch (AbandonedMutexException) { mine = true; } // o dono anterior foi encerrado à força
         if (mine) return;
         _mutex.Dispose();
-        throw new InvalidOperationException("Outra automação do MineSolver já está em andamento.");
+        throw new InvalidOperationException(Texts.OtherInstanceRunning);
     }
 
     public void Dispose() { _mutex.ReleaseMutex(); _mutex.Dispose(); }
@@ -153,7 +154,7 @@ internal sealed class StopKey : IDisposable
         }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "F8" };
         _thread.Start();
         ready.Wait();
-        if (!ok) throw new InvalidOperationException("A tecla F8 está em uso por outro programa. Sem ela, a automação não é iniciada.");
+        if (!ok) throw new InvalidOperationException(Texts.F8Taken);
     }
 
     public void Dispose() { Win32.PostThreadMessageW(_threadId, 0x0012, 0, 0); _thread.Join(1000); }

@@ -32,7 +32,7 @@ internal sealed class Session
 
     public async Task<RunResult> RunAsync(bool single, IntPtr ownWindow)
     {
-        if (_cts is not null) throw new InvalidOperationException("A automação já está em andamento.");
+        if (_cts is not null) throw new InvalidOperationException(Texts.AlreadyRunning);
         using var cts = _cts = new CancellationTokenSource();
         _source = null;
         try
@@ -42,7 +42,7 @@ internal sealed class Session
                 try
                 {
                     using var only = new SingleRun();
-                    using var key = new StopKey(() => Stop("Interrompido pela tecla F8."));
+                    using var key = new StopKey(() => Stop(Texts.StoppedByF8));
                     using var link = new GameLink(ownWindow);
                     _link = link;
                     return Player.Run(single, cts.Token);

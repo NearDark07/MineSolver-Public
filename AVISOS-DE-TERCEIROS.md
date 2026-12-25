@@ -1,4 +1,7 @@
-# Avisos de terceiros
+# Avisos de terceiros / Third-party notices
+
+*Index in Portuguese of the third-party components included in the application. The license texts in the `licencas` folder are the
+original ones, unmodified.*
 
 A licença MIT do MineSolver cobre somente o código e os recursos próprios do projeto. O aplicativo publicado inclui os componentes
 abaixo, que continuam sob as licenças de seus autores. Os textos completos estão na pasta `licencas`.

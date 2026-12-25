@@ -1,41 +1,53 @@
-# Histórico de versões
+# Changelog
 
-O projeto segue o versionamento semântico (maior.menor.correção).
+**English** · [Português (Brasil)](CHANGELOG.pt-BR.md)
+
+The project follows semantic versioning (major.minor.patch).
+
+## 1.1.0
+
+- Interface in English and Brazilian Portuguese, with a selector next to the theme. The initial language follows Windows, with English
+  for other languages, and the choice is kept on the computer.
+- Support for the game in English (United States), using the classic theme. Support for the game in Portuguese is unchanged.
+- Fixed: continuous mode could stop at the victory dialog when the cursor stayed over the new game button.
+- Interface texts now live in a single catalog, with the languages side by side.
+- The mathematical engine, capture, execution and safety checks did not change.
 
 ## 1.0.2
 
-Primeira versão destinada à distribuição pública. As anteriores não tiveram distribuição pública.
+First version intended for public distribution. Earlier ones were not publicly distributed.
 
-### Recursos
+### Features
 
-- Leitura visual do tabuleiro, dos contadores e do modo da partida.
-- Resolução por lógica exata, sem estimativa de probabilidade.
-- Suporte ao modo Normal e aos desafios Bandeiras, Detonação, Clássico, Toques e Caça ao Tesouro.
-- Execução automática em lotes, execução de uma jogada por vez e análise sem cliques.
-- Primeira jogada, modo contínuo, marcação de minas e palpites da Caça ao Tesouro como opções.
-- Interrupção por F8, por clique do usuário no jogo ou por troca de janela.
-- Temas claro e escuro.
+- Visual reading of the board, counters and game mode.
+- Solving by exact logic, without probability estimates.
+- Support for Normal mode and the Flags, Detonation, Classic, Taps and Treasure Hunt challenges.
+- Automatic batched execution, one move at a time, and analysis without clicks.
+- First move, continuous mode, mine flagging and Treasure Hunt guesses as options.
+- Stop with F8, with a click of yours in the game or by switching windows.
+- Light and dark themes.
 
-### Correções em relação à versão 1.0.1
+### Fixes over version 1.0.1
 
-- O total de minas de um desafio podia ser usado em outro, de mesmo tamanho, e levar a conclusões erradas. Agora ele só é mantido
-  quando a tela comprova que é a mesma partida. O mesmo cuidado vale para a quantidade de baús e para o modo reconhecido.
-- No modo Normal, o total de minas não depende mais do contador logo após marcar bandeiras, quando ele pode estar atrasado.
-- A conferência antes de cada clique podia usar uma imagem atrasada da janela. Agora exige uma imagem recente, sem quadros perdidos depois
-  dela; se não for possível obtê-la, a execução para.
-- Um clique cuja soltura não foi confirmada não é mais tratado como entregue: a execução para e o clique não é repetido.
-- A limpeza automática das pastas `capturas` e `registros` só apaga arquivos com nome e conteúdo no formato do aplicativo.
-- A mensagem de captura salva só aparece depois da gravação. Uma falha é informada e não interrompe a automação.
-- A análise mostrada ao fim da execução e ao trocar de modo não bloqueia mais a janela.
-- Executar uma jogada durante uma pausa não impede mais de usar **Continuar**.
-- O pacote não inclui mais o .NET: é preciso ter o .NET 10 Desktop Runtime da Microsoft instalado. A captura chama o Windows diretamente,
-  e nenhum arquivo do SDK do Windows acompanha o aplicativo.
-- Removido código que consultava títulos de janelas.
+- The mine total of one challenge could be used in another of the same size and lead to wrong conclusions. It is now kept only when the
+  screen proves it is the same game. The same care applies to the number of chests and to the recognized mode.
+- In Normal mode, the mine total no longer depends on the counter right after flagging, when it may be lagging.
+- The check before each click could use an outdated image of the window. It now requires a recent image with no frames lost after it;
+  if that cannot be obtained, the run stops.
+- A click whose release was not confirmed is no longer treated as delivered: the run stops and the click is not repeated.
+- The automatic cleanup of the `capturas` and `registros` folders only deletes files whose name and contents are in the application's
+  format.
+- The "capture saved" message only appears after writing. A failure is reported and does not interrupt automation.
+- The analysis shown at the end of a run and when changing mode no longer blocks the window.
+- Making one move during a pause no longer prevents using **Continue**.
+- The package no longer includes .NET: Microsoft's .NET 10 Desktop Runtime has to be installed. Capture calls Windows directly, and no
+  file of the Windows SDK comes with the application.
+- Removed code that queried window titles.
 
-### Alterações da versão 1.0.1 em relação à 1.0.0
+### Changes of version 1.0.1 over 1.0.0
 
-- As regiões não jogáveis do tabuleiro interpretado exibem o símbolo do desafio, no formato e no tamanho reais da região.
-- Os tabuleiros real e interpretado ficam alinhados na vertical.
-- As formas de referência da leitura passaram a ser desenhos próprios, gerados por código.
-- Uma falha ao gravar o registro não impede mais a automação.
-- O componente de visão computacional usa o pacote reduzido do OpenCvSharp, o que diminui o tamanho do aplicativo.
+- Non-playable regions of the interpreted board show the challenge symbol, in the real shape and size of the region.
+- The real and interpreted boards are vertically aligned.
+- The reference shapes used for reading became original drawings, generated by code.
+- A failure to write the log no longer prevents automation.
+- The computer vision component uses the reduced OpenCvSharp package, which makes the application smaller.

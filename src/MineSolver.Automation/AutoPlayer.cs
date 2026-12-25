@@ -7,7 +7,7 @@ namespace MineSolver.Automation;
 /// <param name="Seen">Última observação, para mostrar na tela e, se Keep, preservar como captura.</param>
 public sealed record RunResult(StopReason Reason, string Message, int Moves, Observation? Seen, bool Keep)
 {
-    internal const string ByUser = "Interrompido pelo usuário.";
+    internal static string ByUser => Texts.InterruptedByUser;
 
     public RunStats Stats { get; init; } = new();
 
@@ -148,7 +148,7 @@ public sealed class AutoPlayer(IGameLink link)
         RunResult Sum(RunResult r)
         {
             total.Add(r.Stats);
-            return r with { Stats = total, Moves = moves + r.Moves, Message = total.Won == 0 ? r.Message : $"{r.Message} Partidas vencidas nesta execução: {total.Won}." };
+            return r with { Stats = total, Moves = moves + r.Moves, Message = total.Won == 0 ? r.Message : $"{r.Message} {Texts.GamesWon(total.Won)}" };
         }
         while (true)
         {
@@ -157,10 +157,10 @@ public sealed class AutoPlayer(IGameLink link)
             var r = RunGame(single, ct);
             // A partida pode ter sido concluída fora daqui (o último toque foi do usuário) ou o diálogo ter surgido antes da conferência.
             if (!single && Continuous && r.Reason is StopReason.BoardUnavailable or StopReason.PossibleEnd && _played is not null && Mode == GameMode.Normal && WinDialogShown(ct))
-                r = r with { Reason = StopReason.Won, Message = "Partida concluída.", Keep = false };
+                r = r with { Reason = StopReason.Won, Message = Texts.GameFinished, Keep = false };
             if (single || !Continuous || r.Reason != StopReason.Won || _played is not { } last) return Sum(r);
             if (Mode != GameMode.Normal)
-                return Sum(r with { Message = $"{r.Message} O Microsoft Minesweeper não oferece repetir um desafio diário: escolha o próximo no jogo." });
+                return Sum(r with { Message = $"{r.Message} {Texts.DailyNotRepeatable}" });
             total.Add(r.Stats);
             total.Won++;
             moves += r.Moves;
@@ -185,7 +185,7 @@ public sealed class AutoPlayer(IGameLink link)
         RunResult End(StopReason r, string m) => new(r, m, 0, seen, r == StopReason.NoNewGame) { Stats = new RunStats { Elapsed = clock.Elapsed } };
         try
         {
-            Progress?.Invoke("Modo contínuo: aguardando a tela de nova partida…");
+            Progress?.Invoke(Texts.WaitingNewGameScreen);
             while (clock.Elapsed < ScreenLimit)
             {
                 ct.ThrowIfCancellationRequested();
@@ -199,7 +199,7 @@ public sealed class AutoPlayer(IGameLink link)
                     {
                         (presses, pressed, covered) = (presses + 1, clock.Elapsed, false);
                         Noted?.Invoke("modo contínuo: clique em “Novo Jogo”");
-                        Progress?.Invoke("Modo contínuo: aguardando o tabuleiro novo…");
+                        Progress?.Invoke(Texts.WaitingNewBoard);
                     }
                     continue;
                 }
@@ -215,9 +215,7 @@ public sealed class AutoPlayer(IGameLink link)
                 }
             }
             var seconds = (int)ScreenLimit.TotalSeconds;
-            return End(StopReason.NoNewGame, presses == 0
-                ? $"Não reconheci a tela de nova partida em {seconds} s (pode haver uma propaganda ou um aviso na frente). Nada foi clicado. Deixe o jogo à vista e clique em Continuar."
-                : $"Cliquei em “Novo Jogo”, mas o tabuleiro novo não apareceu em {seconds} s (pode haver uma propaganda na frente). Nada mais foi clicado. Quando o tabuleiro aparecer, clique em Continuar.");
+            return End(StopReason.NoNewGame, presses == 0 ? Texts.NoNewGameScreen(seconds) : Texts.NoNewBoard(seconds));
         }
         catch (OperationCanceledException) { return End(StopReason.User, RunResult.ByUser); }
         catch (GameStopException e) { return End(e.Reason, e.Message); }
@@ -245,8 +243,8 @@ public sealed class AutoPlayer(IGameLink link)
         RunResult End(StopReason r, string m)
         {
             stats.Elapsed = clock.Elapsed;
-            return new(r, (pending is null ? m : $"{m} O clique em {pending} já havia sido enviado e não foi conferido.")
-                + (guesses.Count == 0 ? "" : $" Chutes (sem garantia): {string.Join(", ", guesses)}."), moves, seen, r is StopReason.UnknownCells or StopReason.BoardUnavailable or StopReason.UnverifiedNumber
+            return new(r, (pending is null ? m : $"{m} {Texts.PendingClick(pending)}")
+                + (guesses.Count == 0 ? "" : $" {Texts.Guesses(string.Join(", ", guesses))}"), moves, seen, r is StopReason.UnknownCells or StopReason.BoardUnavailable or StopReason.UnverifiedNumber
                 or StopReason.UnknownMode or StopReason.UnexpectedResult or StopReason.PossibleEnd or StopReason.Contradiction) { Stats = stats };
         }
         Observation Careful()
@@ -264,10 +262,10 @@ public sealed class AutoPlayer(IGameLink link)
                 ct.ThrowIfCancellationRequested();
                 if (!ready)
                 {
-                    Progress?.Invoke("Capturando e lendo o tabuleiro…");
+                    Progress?.Invoke(Texts.Capturing);
                     seen = Careful();
                 }
-                if (seen!.Reading.Board is not { } board) return End(StopReason.BoardUnavailable, seen.Reading.Failure ?? "Tabuleiro não encontrado.");
+                if (seen!.Reading.Board is not { } board) return End(StopReason.BoardUnavailable, seen.Reading.Failure ?? Texts.BoardMissing);
                 // Entre um comando e outro o usuário pode ter trocado de partida: o modo é reconhecido de novo, sem herança.
                 if (!ready) _recognised = null;
                 if (_played is not null && board.Count(Content.Unknown) == 0 && !Continuity.Possible(_played, board))
@@ -284,16 +282,16 @@ public sealed class AutoPlayer(IGameLink link)
                 if (ready)
                 {
                     if (analysis.Solution.Status == SolveStatus.Contradiction) return End(StopReason.Contradiction, analysis.Summary);
-                    if (Finished(analysis)) return End(StopReason.Won, "Partida concluída: todas as casas seguras foram abertas.");
-                    if (Mode.HasObjective() && Left(seen.Reading) == 0) return End(StopReason.Won, "Objetivo do desafio cumprido.");
-                    if (single) return End(StopReason.StepDone, $"Jogada {last} confirmada. {analysis.Summary}");
+                    if (Finished(analysis)) return End(StopReason.Won, Texts.Won);
+                    if (Mode.HasObjective() && Left(seen.Reading) == 0) return End(StopReason.Won, Texts.ObjectiveMet);
+                    if (single) return End(StopReason.StepDone, Texts.MoveConfirmed(last, analysis.Summary));
                 }
                 if (Decide(seen, analysis, out var plan) is { } stop) return End(stop.Reason, stop.Message);
                 foreach (var i in Enumerable.Range(0, board.Cells.Count)) if (analysis.Solution.Verdicts[i] == Verdict.Mine) _mines.Add(i);
                 if (single || plan.Moves.Count > MaxBatch) plan = plan with { Moves = [.. plan.Moves.Take(single ? 1 : MaxBatch)] };
 
                 // Última barreira, independente da escolha acima: nunca clicar em mina fora da Detonação, nem revelar onde o modo não revela.
-                if (!plan.Moves.All(m => Allowed(seen.Reading, analysis, m.Cell, m.Press, plan))) return End(StopReason.Error, "Uma jogada fora das regras do modo foi bloqueada antes do clique.");
+                if (!plan.Moves.All(m => Allowed(seen.Reading, analysis, m.Cell, m.Press, plan))) return End(StopReason.Error, Texts.MoveBlocked);
 
                 var basis = seen;
                 var objective = Mode == GameMode.Treasure ? ChestsLeft(basis.Reading, true) : Left(basis.Reading);
@@ -302,20 +300,20 @@ public sealed class AutoPlayer(IGameLink link)
                 var skipped = 0;
                 var note = "";
                 var foreign = false;
-                string Name(int i) => $"L{i / board.Cols + 1} C{i % board.Cols + 1}";
+                string Name(int i) => Texts.Cell(i / board.Cols + 1, i % board.Cols + 1);
                 var start = clock.Elapsed;
                 foreach (var m in plan.Moves)
                 {
                     ct.ThrowIfCancellationRequested();
                     var now = link.Glance(basis, null, ct);
-                    if (MoveCheck.Obscured(board, now)) { note = "o tabuleiro ficou encoberto"; break; }
-                    if (MoveCheck.Unexplained(analysis, now, done)) { note = "o tabuleiro mudou por outro motivo"; foreign = true; break; }
+                    if (MoveCheck.Obscured(board, now)) { note = Texts.BoardObscured; break; }
+                    if (MoveCheck.Unexplained(analysis, now, done)) { note = Texts.BoardChangedOtherwise; foreign = true; break; }
                     // As faíscas da jogada anterior passam por cima das vizinhas: ilegível agora não quer dizer que mudou.
                     if (now[m.Cell].Content == Content.Unknown) now = link.Glance(basis, x => x[m.Cell].Content != Content.Unknown, ct);
-                    if (now[m.Cell].Content == Content.Unknown) { note = $"{Name(m.Cell)} ficou ilegível"; break; }
+                    if (now[m.Cell].Content == Content.Unknown) { note = Texts.Unreadable(Name(m.Cell)); break; }
                     if (now[m.Cell] != board.Cells[m.Cell]) { skipped++; continue; } // já revelada em cascata
                     last = Name(m.Cell);
-                    Progress?.Invoke($"{(plan.Guess ? "Chutando" : m.Press == Press.Right ? "Marcando" : Mode.Detonates() ? "Detonando" : "Abrindo")} {last}…");
+                    Progress?.Invoke(plan.Guess ? Texts.Guessing(last) : m.Press == Press.Right ? Texts.Flagging(last) : Mode.Detonates() ? Texts.Detonating(last) : Texts.Opening(last));
                     var sent = clock.Elapsed;
                     var sentIt = false;
                     for (var tries = 0; tries < 5 && !sentIt; tries++)
@@ -324,7 +322,7 @@ public sealed class AutoPlayer(IGameLink link)
                         if (tries > 0 && link.Glance(basis, x => x[m.Cell] == board.Cells[m.Cell], ct)[m.Cell] != board.Cells[m.Cell]) break;
                         sentIt = link.Click(basis, m.Cell / board.Cols, m.Cell % board.Cols, m.Press, ct);
                     }
-                    if (!sentIt) { note = $"{last} mudou antes do clique"; break; }
+                    if (!sentIt) { note = Texts.ChangedBeforeClick(last); break; }
                     pending = last;
                     done.Add(m);
                     stats.Clicks++;
@@ -332,18 +330,18 @@ public sealed class AutoPlayer(IGameLink link)
                     // E, se ainda há o que fazer, o que apareceu precisa ser legível: assim nada é clicado depois de uma surpresa.
                     var final = m == plan.Moves[^1];
                     now = link.Glance(basis, x => x[m.Cell] != board.Cells[m.Cell] && (final || x[m.Cell].Content != Content.Unknown), ct);
-                    if (now[m.Cell] == board.Cells[m.Cell]) { note = $"{last} não reagiu"; break; }
+                    if (now[m.Cell] == board.Cells[m.Cell]) { note = Texts.NoReaction(last); break; }
                     pending = null;
                     moves++;
                     if (m.Press == (Mode.MustFlag() ? Press.Right : Press.Left)) { _done++; _taps--; }
                     Moved?.Invoke(new MoveDone(m.Cell / board.Cols, m.Cell % board.Cols, m.Press, analysis.Solution.Proofs[m.Cell], clock.Elapsed - sent, plan.Guess, plan.Opening));
                     // Se ela pode abrir outras, as próximas do lote talvez já não precisem de clique: espera a cascata terminar.
                     if (final) break;
-                    if (now[m.Cell].Content == Content.Unknown) { note = $"{last} não ficou legível"; break; }
+                    if (now[m.Cell].Content == Content.Unknown) { note = Texts.NotReadable(last); break; }
                     if (m.Press == Press.Left && !Mode.Detonates() && MoveCheck.MayCascade(analysis, m.Cell))
                     {
                         bool Open(IReadOnlyList<VisualCell> x) => x[m.Cell].Content != Content.Unknown && MoveCheck.CascadesDone(board, x);
-                        if (!Open(link.Glance(basis, Open, ct))) { note = $"a revelação em {last} demorou"; break; }
+                        if (!Open(link.Glance(basis, Open, ct))) { note = Texts.CascadeSlow(last); break; }
                     }
                 }
                 var clicked = clock.Elapsed;
@@ -375,7 +373,7 @@ public sealed class AutoPlayer(IGameLink link)
                     if (found == Content.Detonated) _lives = lives - 1; // o jogo pode demorar a mostrar o coração perdido
                     guesses.Add($"{last} {found switch
                     {
-                        Content.Treasure => "achou o baú", Content.Detonated => "era mina (perdeu 1 vida)", Content.Open => "não era o baú", _ => "sem leitura",
+                        Content.Treasure => Texts.GuessFoundChest, Content.Detonated => Texts.GuessWasMine, Content.Open => Texts.GuessNoChest, _ => Texts.GuessUnread,
                     }}");
                 }
                 Batched?.Invoke(new BatchDone(plan.Moves.Count, done.Count, skipped,
@@ -384,10 +382,10 @@ public sealed class AutoPlayer(IGameLink link)
                 if (bad is { } b)
                 {
                     if (b.Reason != StopReason.Won && moves > 0 && done.Count > 0) moves--;
-                    return foreign && b.Reason != StopReason.Won ? End(StopReason.UserInterference, "O tabuleiro mudou sem que a automação tivesse jogado.") : End(b.Reason, b.Message);
+                    return foreign && b.Reason != StopReason.Won ? End(StopReason.UserInterference, Texts.ChangedWithoutPlaying) : End(b.Reason, b.Message);
                 }
                 if (done.Any(m => after.Reading.Board!.Cells[m.Cell].Content == Content.Treasure) && ChestsLeft(after.Reading, true) == 0)
-                    return End(StopReason.Won, "Tesouro encontrado: desafio cumprido.");
+                    return End(StopReason.Won, Texts.TreasureFound);
             }
         }
         catch (OperationCanceledException) { return End(StopReason.User, RunResult.ByUser); }
@@ -406,7 +404,7 @@ public sealed class AutoPlayer(IGameLink link)
     {
         if (!AutoMode)
             return reading.Mode is { } other && other != Mode
-                ? (StopReason.WrongMode, $"O tabuleiro foi reconhecido como {other.Label()}, mas o modo escolhido é {Mode.Label()}. Use “Automático” ou escolha {other.Label()}.")
+                ? (StopReason.WrongMode, Texts.WrongModeRecognised(other.Label(), Mode.Label()))
                 : null;
         if (reading.Mode is { } found && found != _recognised)
         {
@@ -415,7 +413,7 @@ public sealed class AutoPlayer(IGameLink link)
             Noted?.Invoke($"modo reconhecido: {found.Label()}");
         }
         if (_recognised is not { } mode)
-            return (StopReason.UnknownMode, $"Não reconheci o modo desta partida{(reading.ModeNote == "" ? "" : $": {reading.ModeNote}")}. Escolha o modo na lista e inicie de novo.");
+            return (StopReason.UnknownMode, Texts.ModeNotRecognised(reading.ModeNote));
         Mode = mode;
         return null;
     }
@@ -477,27 +475,27 @@ public sealed class AutoPlayer(IGameLink link)
         var b = a.Board;
         // Jogar um desafio como partida comum pode perder o desafio (em Bandeiras não se revela nada).
         if (Mode == GameMode.Normal && b.Cells.Any(c => c.IsBlocked))
-            return (StopReason.WrongMode, "Há um desenho no meio do tabuleiro: isto é um desafio. Escolha “Automático” ou o modo correspondente.");
+            return (StopReason.WrongMode, Texts.ChallengeAsNormal);
         if (Mode == GameMode.Normal && b.Cells.Any(c => c.Content == Content.Detonated))
-            return (StopReason.WrongMode, "Há mina detonada no tabuleiro: a partida já foi perdida.");
+            return (StopReason.WrongMode, Texts.AlreadyLost);
         if (b.Count(Content.Unknown) is var u and > 0)
-            return (StopReason.UnknownCells, $"{u} {(u == 1 ? "casa não foi reconhecida" : "casas não foram reconhecidas")}. Confira o tabuleiro.");
+            return (StopReason.UnknownCells, Texts.UnknownCellsStop(u));
         // Um número não validado interrompe na primeira vez. Se o usuário continuar sem confirmá-lo, ele não fundamenta jogadas.
         var fresh = Untrusted(o.Reading).Where(n => !_acknowledged.Contains(n)).ToArray();
         if (fresh.Length > 0)
         {
             foreach (var n in fresh) _acknowledged.Add(n);
-            return (StopReason.UnverifiedNumber, $"Surgiu um número ainda não validado: {string.Join(", ", fresh)}. Confirme se a leitura está certa, ou continue sem usá-lo.");
+            return (StopReason.UnverifiedNumber, Texts.NewUnverified(string.Join(", ", fresh)));
         }
         if (a.Solution.Status == SolveStatus.Contradiction) return (StopReason.Contradiction, a.Summary);
-        if (Mode == GameMode.Treasure && b.Count(Content.Treasure) > 0 && ChestsLeft(o.Reading, true) == 0) return (StopReason.Won, "Todos os tesouros já foram encontrados.");
-        if (Finished(a)) return (StopReason.Won, "A partida já está concluída.");
+        if (Mode == GameMode.Treasure && b.Count(Content.Treasure) > 0 && ChestsLeft(o.Reading, true) == 0) return (StopReason.Won, Texts.AllTreasuresFound);
+        if (Finished(a)) return (StopReason.Won, Texts.AlreadyFinished);
         // Indicadores da lateral: só valem quando lidos; na dúvida, seguem as regras do tabuleiro.
         var side = o.Reading.Side;
         var left = Left(o.Reading);
-        if (Mode.HasObjective() && left == 0) return (StopReason.Won, "Objetivo do desafio já cumprido.");
+        if (Mode.HasObjective() && left == 0) return (StopReason.Won, Texts.ObjectiveAlreadyMet);
         if (Mode.Detonates() && left is { } need && _taps is { } taps && taps < need)
-            return (StopReason.OutOfTaps, $"Faltam {need} minas e restam {taps} toques: não há mais como cumprir o desafio.");
+            return (StopReason.OutOfTaps, Texts.OutOfTaps(need, taps));
         if (b.Count(Content.Open) == 0)
         {
             // No Tesouro a primeira casa pode custar um coração: só com 2 ou mais lidos, para a partida não acabar ali.
@@ -507,8 +505,7 @@ public sealed class AutoPlayer(IGameLink link)
                 plan = new([new(playable[Pick(playable.Length)], Press.Left)], Opening: true);
                 return null;
             }
-            return (StopReason.NoGuaranteedMoves, "Tabuleiro fechado. Abra a primeira casa no jogo e continue"
-                + (OpenFirst ? "." : ", ou marque “Fazer a primeira jogada”."));
+            return (StopReason.NoGuaranteedMoves, Texts.ClosedBoard(OpenFirst));
         }
 
         // Só casas fechadas comuns: "?" e bandeira são marcas do usuário e não são alteradas.
@@ -518,7 +515,7 @@ public sealed class AutoPlayer(IGameLink link)
         if (Mode.Detonates())
         {
             plan = new([.. Cells(ActionKind.Detonate).Take(Math.Min(most, _taps ?? int.MaxValue)).Select(i => new Move(i, Press.Left))]);
-            return plan.Moves.Count > 0 ? null : (StopReason.NoGuaranteedMoves, "Nenhuma mina comprovada para detonar. O MineSolver não adivinha." + Incomplete(a));
+            return plan.Moves.Count > 0 ? null : (StopReason.NoGuaranteedMoves, Texts.NothingToDetonate + Incomplete(a));
         }
         var ignored = Untrusted(o.Reading);
         // O padrão do chute, quando permitido: casa ainda fechada e nenhum número deixado de lado.
@@ -553,18 +550,18 @@ public sealed class AutoPlayer(IGameLink link)
                 plan = new([new(spot, Press.Left)], true);
                 return null;
             }
-            hint = " O padrão indica um chute, mas sem 2 vidas lidas ele não é feito: a partida poderia acabar.";
+            hint = Texts.GuessNeedsLives;
         }
         if (Mode.MustFlag())
             return (StopReason.NoGuaranteedMoves, a.Suggestions.Any(s => s.Kind == ActionKind.PlaceFlag)
-                ? "As minas comprovadas restantes estão em casas com “?”. Marque-as no jogo ou retire a marca."
-                : "Nenhuma mina comprovada para marcar. O MineSolver não adivinha." + Incomplete(a));
+                ? Texts.MinesUnderQuestion
+                : Texts.NothingToFlag + Incomplete(a));
         return (StopReason.NoGuaranteedMoves,
-            a.Suggestions.Any(s => s.Kind == ActionKind.RemoveFlag) ? "Não há outra jogada garantida. Há bandeira em casa segura; se quiser, remova-a no jogo e continue."
-            : a.Opens > 0 ? "As jogadas restantes estão em casas marcadas com “?”. Abra-as no jogo ou retire a marca."
-            : a.Treasure is { Candidates.Count: > 0 } hunt ? $"Nenhuma jogada garantida. {hunt.Candidates.Count} casas podem ter o tesouro: escolha no jogo e continue."
+            a.Suggestions.Any(s => s.Kind == ActionKind.RemoveFlag) ? Texts.FlagOnSafeOnly
+            : a.Opens > 0 ? Texts.OpensUnderQuestion
+            : a.Treasure is { Candidates.Count: > 0 } hunt ? Texts.TreasureChoose(hunt.Candidates.Count)
                 + hint + Incomplete(a)
-            : "Nenhuma jogada garantida. O MineSolver não adivinha." + (ignored.Length > 0 ? $" Números não usados: {string.Join(", ", ignored)}." : "")
+            : Texts.NoSafeMove + (ignored.Length > 0 ? Texts.UnusedNumbers(string.Join(", ", ignored)) : "")
                 + Incomplete(a));
     }
 

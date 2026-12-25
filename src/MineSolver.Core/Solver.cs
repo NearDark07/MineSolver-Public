@@ -82,8 +82,8 @@ public static class Solver
             return Done(SolveStatus.Contradiction, e.Message, e.Cells);
         }
         return incomplete > 0
-            ? Done(SolveStatus.Incomplete, $"Limite de cálculo atingido em {incomplete} de {regions} regiões. Só as deduções comprovadas foram mantidas.")
-            : Done(SolveStatus.Solved, "Análise completa.");
+            ? Done(SolveStatus.Incomplete, Texts.SolverLimit(incomplete, regions))
+            : Done(SolveStatus.Solved, Texts.SolverDone);
     }
 
     public static IEnumerable<int> Neighbors(int rows, int cols, int i)
@@ -102,7 +102,7 @@ public static class Solver
             if (p.Numbers[i] is not { } number || number == Problem.OpenWithoutNumber) continue;
             var cells = Neighbors(p.Rows, p.Cols, i).Where(j => p.Numbers[j] is null).ToHashSet();
             if (number < 0 || number > cells.Count)
-                throw new ContradictionException($"O número {number} exige mais minas do que as {cells.Count} casas possíveis ao redor.", [i]);
+                throw new ContradictionException(Texts.NumberNeedsMore(number, cells.Count), [i]);
             if (cells.Count > 0) list.Add(new Constraint(cells, number, [i]));
         }
         foreach (var i in p.ForcedMines) list.Add(new Constraint([i], 1, []));
@@ -122,7 +122,7 @@ public static class Solver
         {
             var v = mine ? Verdict.Mine : Verdict.Safe;
             if (verdicts[cell] == v) return false;
-            if (verdicts[cell] != Verdict.Undetermined) throw new ContradictionException("Os números exigem que a mesma casa seja segura e mina.", sources);
+            if (verdicts[cell] != Verdict.Undetermined) throw new ContradictionException(Texts.SafeAndMine, sources);
             verdicts[cell] = v;
             proofs[cell] = proof;
             return true;
@@ -140,7 +140,7 @@ public static class Solver
                     var known = c.Cells.Count(x => verdicts[x] == Verdict.Mine);
                     if (c.Cells.Any(x => verdicts[x] != Verdict.Undetermined))
                         active[i] = c = c with { Cells = c.Cells.Where(x => verdicts[x] == Verdict.Undetermined).ToHashSet(), Mines = c.Mines - known };
-                    if (c.Mines < 0 || c.Mines > c.Cells.Count) throw new ContradictionException("Há números incompatíveis entre si.", c.Sources);
+                    if (c.Mines < 0 || c.Mines > c.Cells.Count) throw new ContradictionException(Texts.IncompatibleNumbers, c.Sources);
                     if (c.Mines != 0 && c.Mines != c.Cells.Count) continue;
                     foreach (var x in c.Cells) again |= Set(x, c.Mines > 0, c.Sources.Count > 1 ? Proof.Sets : Proof.Basic, c.Sources);
                     active.RemoveAt(i);
@@ -173,7 +173,7 @@ public static class Solver
                     else if (onlyB.Count == b.Cells.Count - a.Cells.Count && onlyB.Count > 0 && active.Count + derived.Count < MaxDerived)
                     {
                         var d = new Constraint(onlyB, b.Mines - a.Mines, [.. a.Sources, .. b.Sources]);
-                        if (d.Mines < 0 || d.Mines > onlyB.Count) throw new ContradictionException("Há números incompatíveis entre si.", d.Sources);
+                        if (d.Mines < 0 || d.Mines > onlyB.Count) throw new ContradictionException(Texts.IncompatibleNumbers, d.Sources);
                         if (seen.Add(Key(d))) derived.Add(d);
                     }
                 }
@@ -202,7 +202,7 @@ public static class Solver
         {
             var cells = c.Cells.Where(x => verdicts[x] == Verdict.Undetermined).ToHashSet();
             var need = c.Mines - c.Cells.Count(x => verdicts[x] == Verdict.Mine);
-            if (need < 0 || need > cells.Count) throw new ContradictionException("Há números incompatíveis entre si.", c.Sources);
+            if (need < 0 || need > cells.Count) throw new ContradictionException(Texts.IncompatibleNumbers, c.Sources);
             if (cells.Count > 0) open.Add(new Constraint(cells, need, c.Sources));
         }
 
@@ -367,7 +367,7 @@ public static class Solver
             try
             {
                 walk.Forward();
-                if (walk.Totals.IsZero) throw new ContradictionException("Nenhuma distribuição de minas satisfaz estes números.", regions[i].Sources.SelectMany(s => s));
+                if (walk.Totals.IsZero) throw new ContradictionException(Texts.NoDistribution, regions[i].Sources.SelectMany(s => s));
                 Apply(regions[i], walk.Possible(walk.Totals), Proof.Enumeration, verdicts, proofs);
                 walks[i] = walk;
                 totals[i] = walk.Totals;
@@ -394,7 +394,7 @@ public static class Solver
         for (var i = 0; i < sets.Length; i++) prefix[i + 1] = Sum(prefix[i], sets[i]);
         for (var i = sets.Length - 1; i >= 0; i--) suffix[i] = Sum(suffix[i + 1], sets[i]);
         if (left < 0 || (prefix[^1] >> left & 1).IsZero)
-            throw new ContradictionException($"Os números não são compatíveis com o total de {total} minas.", []);
+            throw new ContradictionException(Texts.IncompatibleTotal(total), []);
 
         for (var i = 0; i < sets.Length; i++)
         {

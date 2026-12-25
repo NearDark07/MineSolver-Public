@@ -5,6 +5,7 @@ using MineSolver.App.Game;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using MineSolver.Core;
 
 namespace MineSolver.App;
 
@@ -13,6 +14,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        LanguageChoice.Use(LanguageChoice.Initial());
         if (e.Args is ["--render", var source, var output]) { Environment.ExitCode = Render(source, output); Shutdown(Environment.ExitCode); return; }
 
         if (e.Args is ["--verificar", var log]) { Environment.ExitCode = SelfCheck.Run(log); Shutdown(Environment.ExitCode); return; }
@@ -39,6 +41,7 @@ public partial class App : Application
         {
             int w = 1440, h = 820;
             if (Environment.GetEnvironmentVariable("MINESOLVER_LAYOUT") == "painel") (w, h) = (446, int.TryParse(Environment.GetEnvironmentVariable("MINESOLVER_ALTURA"), out var px) ? px : 1000);
+            if (Environment.GetEnvironmentVariable("MINESOLVER_IDIOMA") is { Length: > 0 } language) LanguageChoice.Use(Core.Texts.FromCulture(language));
             var view = new MainView { Width = w, Height = h };
             if (Enum.TryParse<Core.GameMode>(Environment.GetEnvironmentVariable("MINESOLVER_MODO"), out var mode)) view.SelectMode(mode);
             if (Environment.GetEnvironmentVariable("MINESOLVER_TEMA") == "escuro") view.ApplyTheme(true);

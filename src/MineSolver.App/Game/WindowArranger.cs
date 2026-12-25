@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MineSolver.App.Capture;
 using MineSolver.Automation;
+using MineSolver.Core;
 
 namespace MineSolver.App.Game;
 
@@ -11,13 +12,13 @@ internal static class WindowArranger
     /// <returns>Área que o MineSolver deve ocupar, já com o jogo posicionado.</returns>
     public static Box PlaceGame(IntPtr ownWindow)
     {
-        var g = GameWindow.Detect().Found is [var one] ? one : throw new InvalidOperationException("Abra o Microsoft Minesweeper (uma só janela) e tente de novo.");
+        var g = GameWindow.Detect().Found is [var one] ? one : throw new InvalidOperationException(Texts.OpenOneGame);
         var monitor = Win32.MonitorFromWindow(g.Frame, 2);
         var info = new Win32.MONITORINFO { Size = Marshal.SizeOf<Win32.MONITORINFO>() };
-        if (!Win32.GetMonitorInfoW(monitor, ref info) || Win32.GetDpiForMonitor(monitor, 0, out var dpi, out _) != 0) throw new InvalidOperationException("Não foi possível ler os dados do monitor.");
+        if (!Win32.GetMonitorInfoW(monitor, ref info) || Win32.GetDpiForMonitor(monitor, 0, out var dpi, out _) != 0) throw new InvalidOperationException(Texts.MonitorUnreadable);
         var area = new Box(info.Work.Left, info.Work.Top, info.Work.Width, info.Work.Height);
         var scale = dpi / 96.0;
-        if (SideBySide.Compute(area, scale) is not var (game, _)) throw new InvalidOperationException("O monitor é estreito demais para as duas janelas lado a lado.");
+        if (SideBySide.Compute(area, scale) is not var (game, _)) throw new InvalidOperationException(Texts.MonitorTooNarrow);
 
         if (Native.IsIconic(g.Frame) || Native.IsZoomed(g.Frame))
         {
@@ -30,7 +31,7 @@ internal static class WindowArranger
         Native.SetWindowPos(g.Frame, ownWindow, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         var v = Native.VisibleBounds(g.Frame);
         return SideBySide.PanelBeside(area, new Box(v.Left, v.Top, v.Width, v.Height), scale)
-            ?? throw new InvalidOperationException("O jogo não aceitou a largura necessária para caber ao lado do MineSolver.");
+            ?? throw new InvalidOperationException(Texts.GameTooWide);
     }
 
     /// <summary>Posição inicial do MineSolver: inteira no monitor principal. Chamada uma vez, antes de a janela aparecer.</summary>

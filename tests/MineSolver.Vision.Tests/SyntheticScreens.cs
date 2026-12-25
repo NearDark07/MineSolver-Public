@@ -123,16 +123,29 @@ public class SyntheticScreens
     // ------------------------------------------------------------ diálogo de vitória
 
     [Theory]
-    [InlineData(0.75)]
-    [InlineData(1)]
-    [InlineData(1.4)]
-    public void TheNewGameButtonIsFound(double scale)
+    [InlineData(0.75, false)]
+    [InlineData(1, false)]
+    [InlineData(1.4, false)]
+    [InlineData(0.75, true)]
+    [InlineData(1, true)]
+    [InlineData(1.4, true)]
+    public void TheNewGameButtonIsFound(double scale, bool english)
     {
-        using var m = Screen.Dialog(scale);
+        using var m = Screen.Dialog(scale, english: english);
         var at = DialogReader.NewGameButton(m);
         Assert.NotNull(at);
         Assert.InRange(at.Value.X, 466 * scale - 8, 466 * scale + 8);
         Assert.InRange(at.Value.Y, 760.5 * scale - 8, 760.5 * scale + 8);
+    }
+
+    /// <summary>No tabuleiro 9x9 a última casa pode ficar atrás do botão, que aparece realçado.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHighlightedButtonIsStillFound(bool english)
+    {
+        using var m = Screen.Dialog(english: english, hovered: true);
+        Assert.NotNull(DialogReader.NewGameButton(m));
     }
 
     [Fact]
@@ -143,10 +156,13 @@ public class SyntheticScreens
         using var covered = Screen.Dialog();
         Cv2.Rectangle(covered, new Rect(400, 735, 120, 50), new Scalar(40, 90, 200), -1);
         using var game = new Screen(Plain).Draw();
+        using var englishNoButton = Screen.Dialog(button: false, english: true);
+        using var mixed = Screen.Dialog(english: true, englishButton: false);
+        using var mixedBack = Screen.Dialog(englishButton: true);
         using var advert = new Mat(1000, 1500, MatType.CV_8UC3);
         Cv2.Randu(advert, Scalar.All(0), Scalar.All(255));
         Cv2.Rectangle(advert, new Rect(400, 700, 300, 90), new Scalar(20, 140, 230), -1);
-        foreach (var m in new[] { noTitle, noButton, covered, game, advert }) Assert.Null(DialogReader.NewGameButton(m));
+        foreach (var m in new[] { noTitle, noButton, covered, game, advert, englishNoButton, mixed, mixedBack }) Assert.Null(DialogReader.NewGameButton(m));
     }
 
     [Fact]

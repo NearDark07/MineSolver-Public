@@ -22,22 +22,22 @@ internal static class ModeReader
         var blocked = Enumerable.Range(0, cells.Count).Where(i => cells[i].Cell.IsBlocked).ToArray();
         if (blocked.Length == 0)
         {
-            if (side.BoxMode is { } box) return (null, $"há o quadro de {box.Label()} na lateral, mas não há o desenho no meio do tabuleiro");
-            return counter is null ? (null, "sem desenho no meio, mas o contador de minas não foi lido") : (GameMode.Normal, "");
+            if (side.BoxMode is { } box) return (null, Texts.BoxWithoutDrawing(box.Label()));
+            return counter is null ? (null, Texts.NoDrawingNoCounter) : (GameMode.Normal, "");
         }
-        if (Block(g, blocked) is not { } block) return (null, "o desenho no meio do tabuleiro está incompleto");
+        if (Block(g, blocked) is not { } block) return (null, Texts.DrawingIncomplete);
 
         using var ink = SymbolInk(bgr, block);
-        if (ink is null) return (null, "o desenho no meio do tabuleiro não foi visto");
+        if (ink is null) return (null, Texts.DrawingNotSeen);
         using var shape = Templates.Normalize(ink);
         var aspect = (double)ink.Width / ink.Height;
         var scores = Symbols.Select(s => (s.Mode, Score: Math.Abs(aspect / s.Shape.Aspect - 1) > 0.15 ? 0 : Templates.Similarity(shape, s.Shape.Mask)))
             .OrderByDescending(s => s.Score).ToArray();
         if (scores[0].Score < MinSymbol || scores[0].Score - scores[1].Score < SymbolMargin)
-            return (null, $"o desenho no meio do tabuleiro não foi reconhecido ({scores[0].Score:F2})");
+            return (null, Texts.DrawingUnknown(scores[0].Score));
         var found = scores[0].Mode;
-        if (side.BoxMode is not { } colour) return (null, $"o desenho indica {found.Label()}, mas o quadro da lateral não foi lido");
-        return colour == found ? (found, "") : (null, $"o desenho indica {found.Label()} e o quadro da lateral, {colour.Label()}");
+        if (side.BoxMode is not { } colour) return (null, Texts.DrawingWithoutBox(found.Label()));
+        return colour == found ? (found, "") : (null, Texts.DrawingDisagrees(found.Label(), colour.Label()));
     }
 
     /// <summary>O X dos desafios é um quadrado de 4x4 casas.</summary>

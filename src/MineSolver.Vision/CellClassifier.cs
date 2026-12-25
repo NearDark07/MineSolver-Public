@@ -14,7 +14,7 @@ internal static class CellClassifier
         var (cx, cy, w, h) = g.Cell(row, col);
         var area = new Rect((int)Math.Round(cx + 0.15 * w), (int)Math.Round(cy + 0.15 * h), (int)Math.Round(0.7 * w), (int)Math.Round(0.7 * h))
             & new Rect(0, 0, imageWidth, imageHeight);
-        if (area.Width < 6 || area.Height < 6) return Unknown("casa fora da imagem");
+        if (area.Width < 6 || area.Height < 6) return Unknown(Texts.CellOutside);
         Vec3b At(int y, int x) => image[(area.Y + y) * imageWidth + area.X + x];
 
         int closed = 0, open = 0, plain = 0, mineRed = 0, mineBlack = 0, gold = 0, wood = 0, total = area.Width * area.Height;
@@ -39,7 +39,7 @@ internal static class CellClassifier
         if (gold > 0.04 * total && wood > 0.1 * total) return new CellReading(VisualCell.Chest, (double)(gold + wood) / total);
         var isClosed = closed > open;
         var baseShare = (double)Math.Max(closed, open) / total;
-        if (baseShare < 0.3 || Math.Min(closed, open) > 0.1 * total) return Unknown($"fundo não reconhecido ({baseShare:P0})");
+        if (baseShare < 0.3 || Math.Min(closed, open) > 0.1 * total) return Unknown(Texts.UnknownBackground(baseShare));
         var face = isClosed ? GridLocator.ClosedFace : GridLocator.OpenFace;
 
         var marks = new byte[total];
@@ -54,8 +54,8 @@ internal static class CellClassifier
             }
         var share = (double)pixels.Count / total;
         if (share < 0.01)
-            return baseShare > 0.9 ? new CellReading(isClosed ? VisualCell.Closed : VisualCell.Open(0), baseShare) : Unknown($"fundo irregular ({baseShare:P0})");
-        if (share < 0.05) return Unknown($"marca pequena demais ({share:P0})");
+            return baseShare > 0.9 ? new CellReading(isClosed ? VisualCell.Closed : VisualCell.Open(0), baseShare) : Unknown(Texts.UnevenBackground(baseShare));
+        if (share < 0.05) return Unknown(Texts.MarkTooSmall(share));
 
         using var ink = Mat.FromPixelData(area.Height, area.Width, MatType.CV_8UC1, marks);
         using var points = new Mat();
@@ -65,7 +65,7 @@ internal static class CellClassifier
         using var shape = Templates.Normalize(cut);
         var aspect = (double)box.Width / box.Height;
         // Todo símbolo do tema ocupa cerca de 60% da altura da casa; uma obstrução parcial não.
-        if (box.Height < 0.42 * h) return Unknown("símbolo de tamanho inesperado");
+        if (box.Height < 0.42 * h) return Unknown(Texts.SymbolSize);
 
         double Match(Shape t) => Math.Abs(aspect / t.Aspect - 1) > (t.Verified ? 0.2 : 0.3) ? 0 : Templates.Similarity(shape, t.Mask);
 
@@ -76,7 +76,7 @@ internal static class CellClassifier
             var black = pixels.Count(p => Math.Max(p.Item0, Math.Max(p.Item1, p.Item2)) < 70) / (double)pixels.Count;
             if (flag >= MinVerified && red > 0.2 && black > 0.2) return new CellReading(VisualCell.Flag, flag);
             if (question >= MinVerified && black > 0.6) return new CellReading(VisualCell.Question, question);
-            return Unknown($"símbolo desconhecido em casa fechada (bandeira {flag:F2}, ? {question:F2})");
+            return Unknown(Texts.UnknownClosedSymbol(flag, question));
         }
 
         var color = NumberByColor(Dominant(pixels));
@@ -86,16 +86,16 @@ internal static class CellClassifier
         // pausa a automação e não fundamenta nenhuma jogada até ser conferido.
         if (!Templates.Numbers[best - 1].Verified && (color is not { } sure || !Templates.Numbers[sure - 1].Verified)
             && scores[best - 1] >= ShapeAlone && scores.Where((_, i) => i != best - 1).Max() <= scores[best - 1] - ShapeMargin)
-            return new CellReading(VisualCell.Open(best), scores[best - 1], "número ainda não validado com captura real", false);
-        if (color is not { } n) return Unknown($"cor desconhecida (forma mais próxima: {best}, {scores[best - 1]:F2})");
+            return new CellReading(VisualCell.Open(best), scores[best - 1], Texts.NumberUnverified, false);
+        if (color is not { } n) return Unknown(Texts.UnknownColor(best, scores[best - 1]));
         var t = Templates.Numbers[n - 1];
         var score = scores[n - 1];
         // O 1 e o 2 têm um mínimo maior. Em casas pequenas a nota deles cai com o arredondamento da escala: abaixo do mínimo,
         // só valem se nenhuma outra forma chegar perto.
         var alone = scores.Where((_, i) => i != n - 1).Max() <= score - ShapeMargin;
         if (score < (n <= 2 && !alone ? MinVerified : MinDrawn) || scores[best - 1] - score > 0.03)
-            return Unknown($"a cor indica {n}, mas a forma não confirma ({score:F2}; mais próxima: {best}, {scores[best - 1]:F2})");
-        return new CellReading(VisualCell.Open(n), score, t.Verified ? "" : "número ainda não validado com captura real", t.Verified);
+            return Unknown(Texts.ShapeDisagrees(n, score, best, scores[best - 1]));
+        return new CellReading(VisualCell.Open(n), score, t.Verified ? "" : Texts.NumberUnverified, t.Verified);
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ internal static class CellClassifier
         var (cx, cy, w, h) = g.Cell(row, col);
         var area = new Rect((int)Math.Round(cx + 0.15 * w), (int)Math.Round(cy + 0.15 * h), (int)Math.Round(0.7 * w), (int)Math.Round(0.7 * h))
             & new Rect(0, 0, imageWidth, imageHeight);
-        if (area.Width < 6 || area.Height < 6) return Unknown("casa fora da imagem");
+        if (area.Width < 6 || area.Height < 6) return Unknown(Texts.CellOutside);
         var total = area.Width * area.Height;
         var grays = new int[256];
         Vec3b At(int i) => image[(area.Y + i / area.Width) * imageWidth + area.X + i % area.Width];
@@ -117,7 +117,7 @@ internal static class CellClassifier
             if (Math.Abs(p.Item0 - p.Item1) <= 3 && Math.Abs(p.Item1 - p.Item2) <= 3) grays[p.Item1]++;
         }
         var face = Array.IndexOf(grays, grays.Max());
-        if (face <= GridLocator.OpenFace || grays[face] < 0.25 * total) return Unknown("sem clarão");
+        if (face <= GridLocator.OpenFace || grays[face] < 0.25 * total) return Unknown(Texts.NoGlare);
 
         var marks = new byte[total];
         var pixels = new List<Vec3b>();
@@ -128,21 +128,21 @@ internal static class CellClassifier
             marks[i] = 255;
             pixels.Add(p);
         }
-        if (pixels.Count < 0.05 * total) return Unknown("nenhum número sob o clarão");
+        if (pixels.Count < 0.05 * total) return Unknown(Texts.NoNumberUnderGlare);
         using var ink = Mat.FromPixelData(area.Height, area.Width, MatType.CV_8UC1, marks);
         using var points = new Mat();
         Cv2.FindNonZero(ink, points);
         var box = Cv2.BoundingRect(points);
-        if (box.Height < 0.42 * h) return Unknown("símbolo de tamanho inesperado");
+        if (box.Height < 0.42 * h) return Unknown(Texts.SymbolSize);
         using var cut = new Mat(ink, box);
         using var shape = Templates.Normalize(cut);
         var aspect = (double)box.Width / box.Height;
         var d = Dominant(pixels);
         var light = Math.Min(d.Item0, Math.Min(d.Item1, d.Item2));
         if (NumberByColor(new Vec3b((byte)(d.Item0 - light), (byte)(d.Item1 - light), (byte)(d.Item2 - light))) is not { } n || !Templates.Numbers[n - 1].Verified)
-            return Unknown("cor desconhecida sob o clarão");
+            return Unknown(Texts.UnknownColorUnderGlare);
         var scores = Templates.Numbers.Select(t => Math.Abs(aspect / t.Aspect - 1) > (t.Verified ? 0.2 : 0.3) ? 0 : Templates.Similarity(shape, t.Mask)).ToArray();
-        return scores[n - 1] >= MinDrawn && scores.Max() - scores[n - 1] <= 0.03 ? new CellReading(VisualCell.Open(n), scores[n - 1], "sob o clarão") : Unknown("forma não confirmada sob o clarão");
+        return scores[n - 1] >= MinDrawn && scores.Max() - scores[n - 1] <= 0.03 ? new CellReading(VisualCell.Open(n), scores[n - 1], Texts.UnderGlare) : Unknown(Texts.ShapeUnderGlare);
     }
 
     private static CellReading Unknown(string why) => new(VisualCell.Unknown, 0, why);

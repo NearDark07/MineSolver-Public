@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MineSolver.App.Capture;
 using MineSolver.Automation;
+using MineSolver.Core;
 
 namespace MineSolver.App.Game;
 
@@ -57,7 +58,7 @@ internal sealed class MouseGuard : IDisposable
         }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "mouse" };
         _thread.Start();
         ready.Wait();
-        if (!ok) throw new InvalidOperationException("A proteção do mouse não pôde ser ativada; nenhum clique será enviado.");
+        if (!ok) throw new InvalidOperationException(Texts.GuardFailed);
     }
 
     private IntPtr Hook(int code, IntPtr w, IntPtr l)
@@ -80,7 +81,7 @@ internal sealed class MouseGuard : IDisposable
             var e = _expected;
             string? why;
             var asked = Stopwatch.GetTimestamp();
-            try { why = e is null ? "clique não solicitado" : d.P.X != e.X || d.P.Y != e.Y ? $"o cursor foi desviado para ({d.P.X},{d.P.Y})" : e.Check(); }
+            try { why = e is null ? Texts.UnrequestedClick : d.P.X != e.X || d.P.Y != e.Y ? Texts.CursorDiverted(d.P.X, d.P.Y) : e.Check(); }
             catch (Exception x) { why = x.Message; }
             if (why is not null)
             {

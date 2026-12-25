@@ -5,14 +5,27 @@ namespace MineSolver.Vision;
 
 /// <summary>
 /// Reconhece o diálogo de vitória de uma partida comum, o único que oferece “Novo Jogo”. Exige o painel do diálogo, o título
-/// “Parabéns!” e o botão nos lugares certos. Qualquer outra tela (desafio, derrota, propaganda, aviso) não é reconhecida.
+/// (“Parabéns!” ou “Congratulations!”) e o botão do mesmo idioma nos lugares certos. Qualquer outra tela (desafio, derrota,
+/// propaganda, aviso) não é reconhecida.
 /// </summary>
 public static class DialogReader
 {
     /// <summary>Tamanho do painel nas capturas de referência; o painel encontrado é levado a ele antes da comparação.</summary>
     private const int Width = 1048, Height = 590, Slack = 8;
     private const double MinMatch = 0.85;
-    private static readonly Rect Title = new(390, 30, 270, 62), Button = new(112, 515, 256, 51);
+    private static readonly Rect Button = new(112, 515, 256, 51);
+    /// <summary>
+    /// Linhas do botão que entram na comparação. As de baixo ficam de fora: com o cursor sobre o botão, o que acontece quando a
+    /// última casa da partida está atrás dele, o jogo troca a borda escura por um contorno branco.
+    /// </summary>
+    private const int Compared = 45;
+
+    /// <summary>Os idiomas do jogo já conferidos em telas reais. Não depende do idioma da interface do MineSolver.</summary>
+    private static readonly (Mat Title, Rect At, Mat NewGame)[] Wordings =
+    [
+        (Templates.WinTitle, new(390, 30, 270, 62), Templates.WinNewGame),
+        (Templates.WinTitleEnglish, new(275, 32, 500, 66), Templates.WinNewGameEnglish),
+    ];
 
     /// <returns>Centro do botão “Novo Jogo”, em pixels da imagem, ou null se não for claramente esse diálogo.</returns>
     public static (int X, int Y)? NewGameButton(byte[] bgra, int width, int height)
@@ -30,9 +43,14 @@ public static class DialogReader
         using var cut = new Mat(bgr, panel);
         using var norm = new Mat();
         Cv2.Resize(cut, norm, new Size(Width, Height), 0, 0, panel.Width > Width ? InterpolationFlags.Area : InterpolationFlags.Linear);
-        if (Find(norm, Templates.WinTitle, Title) is null || Find(norm, Templates.WinNewGame, Button) is not { } at) return null;
-        double sx = (double)panel.Width / Width, sy = (double)panel.Height / Height;
-        return ((int)Math.Round(panel.X + (at.X + Button.Width / 2.0) * sx), (int)Math.Round(panel.Y + (at.Y + Button.Height / 2.0) * sy));
+        foreach (var w in Wordings)
+        {
+            using var newGame = new Mat(w.NewGame, new Rect(0, 0, Button.Width, Compared));
+            if (Find(norm, w.Title, w.At) is null || Find(norm, newGame, new Rect(Button.X, Button.Y, Button.Width, Compared)) is not { } at) continue;
+            double sx = (double)panel.Width / Width, sy = (double)panel.Height / Height;
+            return ((int)Math.Round(panel.X + (at.X + Button.Width / 2.0) * sx), (int)Math.Round(panel.Y + (at.Y + Button.Height / 2.0) * sy));
+        }
+        return null;
     }
 
     /// <summary>O painel cinza-azulado dos diálogos: grande, centrado e na proporção do de fim de partida.</summary>

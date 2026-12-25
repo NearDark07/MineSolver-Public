@@ -32,7 +32,7 @@ public static class ModeRules
 
     public static string Label(this GameMode m) => m switch
     {
-        GameMode.Classic => "Clássico", GameMode.Flags => "Bandeiras", GameMode.Detonation => "Detonação",
-        GameMode.Taps => "Toques", GameMode.Treasure => "Caça ao Tesouro", _ => "Normal",
+        GameMode.Classic => Texts.ModeClassic, GameMode.Flags => Texts.ModeFlags, GameMode.Detonation => Texts.ModeDetonation,
+        GameMode.Taps => Texts.ModeTaps, GameMode.Treasure => Texts.ModeTreasure, _ => Texts.ModeNormal,
     };
 }

@@ -1,3 +1,5 @@
+using MineSolver.Core;
+
 namespace MineSolver.App.Capture;
 
 /// <summary>Localiza a janela do jogo pela identidade do pacote. Títulos de janelas não são consultados.</summary>
@@ -38,8 +40,8 @@ internal sealed partial record GameWindow(IntPtr Frame, IntPtr Core, uint GamePi
         return r.Found.Count switch
         {
             1 => r.Found[0],
-            0 => throw new InvalidOperationException("Microsoft Minesweeper não encontrado."),
-            _ => throw new InvalidOperationException($"{r.Found.Count} janelas do jogo encontradas; ambíguo."),
+            0 => throw new InvalidOperationException(Texts.GameNotFound),
+            _ => throw new InvalidOperationException(Texts.SeveralGames(r.Found.Count)),
         };
     }
 

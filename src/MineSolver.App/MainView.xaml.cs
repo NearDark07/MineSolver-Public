@@ -22,7 +22,9 @@ public partial class MainView : UserControl
     private Reading? _reading;
     private Analysis? _analysis;
     private readonly Session _session = new();
-    private bool _compact, _paused, _arranging;
+    private bool _compact, _paused, _arranging, _translating, _won;
+    /// <summary>Estado da automação mostrado; guardado como função para acompanhar a troca de idioma.</summary>
+    private Func<string> _state = () => Texts.Idle;
 
     public MainView()
     {
@@ -48,12 +50,81 @@ public partial class MainView : UserControl
         _session.Player.Batched += b => Records.Log($"lote: {b.Clicked} de {b.Planned} ações, {b.Skipped} já reveladas; {b.Changed} casas alteradas; cliques {b.Clicking.TotalMilliseconds:F0} ms; conferência {b.Settling.TotalMilliseconds:F0} ms{(b.Note == "" ? "" : $"; interrompido: {b.Note}")}");
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F5 && BothButton.IsEnabled) { e.Handled = true; OnBoth(this, e); } };
         DarkBox.IsChecked = Theme.Saved();
+        _translating = true;
+        LanguageBox.SelectedIndex = (int)Texts.Language;
+        _translating = false;
+        ApplyLanguage();
+        StatusText.Text = Texts.Welcome;
         ApplyTheme(Theme.Saved());
-        Hint(null);
         Buttons();
     }
 
-    private (string Number, string Label, string Back, string Fore) _banner = ("–", "aguardando análise", "#E9EBF1", "#1F2430");
+    private (string Number, Func<string> Label, string Back, string Fore) _banner = ("–", () => Texts.AwaitingAnalysis, "#E9EBF1", "#1F2430");
+
+    // ------------------------------------------------------------ idioma
+
+    private async void OnLanguage(object s, SelectionChangedEventArgs e)
+    {
+        if (_translating || LanguageBox.SelectedIndex < 0 || _busy || _session.Running) return;
+        var language = (Language)LanguageBox.SelectedIndex;
+        LanguageChoice.Use(language);
+        LanguageChoice.Save(language);
+        ApplyLanguage();
+        // A mensagem da última execução foi escrita no idioma anterior; o estado continua à vista, já traduzido.
+        AutoText.Visibility = Visibility.Collapsed;
+        await RetranslateAsync();
+    }
+
+    /// <summary>Todos os textos fixos da janela. Nenhum fica no XAML.</summary>
+    private void ApplyLanguage()
+    {
+        _translating = true;
+        LanguageBox.ToolTip = Texts.LanguageHint;
+        (ArrangeButton.Content, ArrangeButton.ToolTip) = (Texts.Arrange, Texts.ArrangeHint);
+        BothButton.Content = Texts.CaptureAndAnalyze;
+        DarkBox.Content = Texts.DarkTheme;
+        ModeLabel.Text = Texts.Mode;
+        Relabel(ModeBox, [Texts.ModeAutomatic, .. Enum.GetValues<GameMode>().Select(m => m.Label())]);
+        (StartButton.Content, StepButton.Content, PauseButton.Content, ContinueButton.Content, EndButton.Content) = (Texts.Start, Texts.Step, Texts.Pause, Texts.Continue, Texts.End);
+        (FirstBox.Content, FirstBox.ToolTip) = (Texts.FirstMove, Texts.FirstMoveHint);
+        (ContinuousBox.Content, ContinuousBox.ToolTip) = (Texts.Continuous, Texts.ContinuousHint);
+        FlagsBox.Content = Texts.PlaceFlags;
+        (GuessBox.Content, GuessBox.ToolTip) = (Texts.GuessTreasure, Texts.GuessTreasureHint);
+        (RaceBox.Content, RaceBox.ToolTip) = (Texts.Race, Texts.RaceHint);
+        F8Text.Text = Texts.F8Stops;
+        AutoState.Text = _state();
+        if (ConfirmButton.Tag is int[] doubt) ConfirmButton.Content = Texts.IConfirmed(doubt);
+        Diagnostics.Header = Texts.Diagnostics;
+        (DetectButton.Content, CaptureButton.Content, AnalyzeButton.Content, OpenButton.Content, SaveButton.Content) = (Texts.Detect, Texts.Capture, Texts.Analyze, Texts.OpenImage, Texts.SaveCapture);
+        Relabel(LayoutBox, [Texts.SideBySideView, Texts.OnlyReal, Texts.OnlyRead]);
+        RealTitle.Text = _shot is { } shot ? Texts.RealBoardFrom(shot.Origin()) : Texts.RealBoard;
+        ReadTitle.Text = Texts.ReadBoard;
+        (SafeBox.Content, MinesBox.Content, UnknownBox.Content) = (Texts.SafeCells, Texts.Mines, Texts.Unrecognised);
+        ConclusionsTitle.Text = Texts.Conclusions;
+        SetBanner(_banner.Number, _banner.Label, _banner.Back, _banner.Fore);
+        Hint(null);
+        _translating = false;
+    }
+
+    /// <summary>Troca os rótulos de uma lista; escolher de novo o item atualiza o que aparece com ela fechada.</summary>
+    private static void Relabel(ComboBox box, string[] labels)
+    {
+        var selected = box.SelectedIndex;
+        for (var i = 0; i < labels.Length; i++) ((ComboBoxItem)box.Items[i]).Content = labels[i];
+        box.SelectedIndex = -1;
+        box.SelectedIndex = selected;
+    }
+
+    /// <summary>Os textos de uma análise nascem na leitura; para trocar de idioma, a mesma imagem é lida de novo.</summary>
+    private Task RetranslateAsync() => Busy(async () =>
+    {
+        if (_shot is not { } shot) { StatusText.Text = Texts.Welcome; return; }
+        if (_won) return; // depois da vitória não há conclusões na tela
+        if (_reading is null) { StatusText.Text = Texts.ImageReady(shot.Width, shot.Height); return; }
+        var manual = Manual;
+        var (r, a) = await Task.Run(() => Compute(shot, manual));
+        Show(r, a);
+    });
 
     private void OnTheme(object s, RoutedEventArgs e)
     {
@@ -110,7 +181,7 @@ public partial class MainView : UserControl
 
     private async void OnOpen(object s, RoutedEventArgs e)
     {
-        var d = new OpenFileDialog { Filter = "Imagens|*.png;*.bmp;*.jpg", Title = "Abrir captura do jogo" };
+        var d = new OpenFileDialog { Filter = Texts.ImageFilter, Title = Texts.OpenCaptureTitle };
         if (d.ShowDialog() == true) await Busy(async () => { SetShot(await Task.Run(() => Snapshot.FromFile(d.FileName))); await AnalyzeAsync(); });
     }
 
@@ -119,7 +190,7 @@ public partial class MainView : UserControl
         if (_shot is not { } shot) return;
         var reading = _reading;
         var kept = await Task.Run(() => Records.Keep(shot, reading, null));
-        StatusText.Text = kept.Saved ? $"Captura salva em {kept.Path}" : $"Não foi possível salvar a captura: {kept.Error}";
+        StatusText.Text = kept.Saved ? Texts.CaptureSaved(kept.Path!) : Texts.CaptureNotSaved(kept.Error!);
     });
 
     private bool _busy;
@@ -146,7 +217,7 @@ public partial class MainView : UserControl
     {
         var run = _session.Running;
         var free = !_busy && !run;
-        foreach (var b in new Control[] { ArrangeButton, BothButton, DetectButton, CaptureButton, OpenButton, StepButton, FirstBox, ContinuousBox, ConfirmButton, ModeBox }) b.IsEnabled = free;
+        foreach (var b in new Control[] { ArrangeButton, BothButton, DetectButton, CaptureButton, OpenButton, StepButton, FirstBox, ContinuousBox, ConfirmButton, ModeBox, LanguageBox }) b.IsEnabled = free;
         // A opção de marcar só vale onde o modo a deixa ao usuário. Em Automático, antes de reconhecer, todas ficam à mão.
         var shown = Manual ?? _shown;
         FlagsBox.IsEnabled = free && (shown is not { } f || f.MayFlag() && !f.MustFlag());
@@ -167,9 +238,9 @@ public partial class MainView : UserControl
     {
         var handle = OwnHandle;
         if (Window.GetWindow(this) is { } w) w.WindowState = WindowState.Normal;
-        StatusText.Text = "Organizando as janelas…";
+        StatusText.Text = Texts.Arranging;
         await Task.Run(() => WindowArranger.Place(handle, WindowArranger.PlaceGame(handle)));
-        StatusText.Text = "Janelas organizadas. Você pode movê-las à vontade; elas não serão reposicionadas sozinhas.";
+        StatusText.Text = Texts.Arranged;
     });
 
     /// <summary>O modo escolhido pelo usuário, ou null em Automático.</summary>
@@ -180,11 +251,11 @@ public partial class MainView : UserControl
     /// <summary>Trocar de modo encerra a pausa: a próxima execução começa do zero.</summary>
     private async void OnMode(object s, SelectionChangedEventArgs e)
     {
-        if (ModeHint is null || _busy || _session.Running) return; // chamado também durante a criação da tela
+        if (ModeHint is null || _translating || _busy || _session.Running) return; // chamado também durante a criação da tela
         _session.Player.Forget();
         _shown = null;
         Hint(null);
-        Finish("Automação parada", null);
+        Finish(() => Texts.Idle, null);
         if (IsLoaded) Records.Log($"modo escolhido: {Manual?.Label() ?? "Automático"}");
         await ReanalyzeAsync();
     }
@@ -194,15 +265,15 @@ public partial class MainView : UserControl
         _shown = Manual ?? recognised ?? _shown;
         var what = _shown switch
         {
-            GameMode.Normal => "Partida comum.",
-            GameMode.Classic => "Abre só casas seguras; minas nunca são clicadas.",
-            GameMode.Flags => "Só marca minas comprovadas; não revela casas.",
-            GameMode.Detonation => "Clica de propósito só em minas comprovadas.",
-            GameMode.Taps => "Abre só casas seguras; nunca marca bandeiras.",
-            GameMode.Treasure => "Abre casas seguras; o tesouro, só quando comprovado.",
-            _ => "O modo é reconhecido na tela antes de jogar.",
+            GameMode.Normal => Texts.HintNormal,
+            GameMode.Classic => Texts.HintClassic,
+            GameMode.Flags => Texts.HintFlags,
+            GameMode.Detonation => Texts.HintDetonation,
+            GameMode.Taps => Texts.HintTaps,
+            GameMode.Treasure => Texts.HintTreasure,
+            _ => Texts.HintAutomatic,
         };
-        ModeHint.Text = Manual is null && _shown is { } m ? $"Reconhecido: {m.Label()}. {what}" : what;
+        ModeHint.Text = Manual is null && _shown is { } m ? Texts.Recognised(m.Label(), what) : what;
         Buttons();
     }
 
@@ -214,27 +285,29 @@ public partial class MainView : UserControl
     private async void OnStart(object s, RoutedEventArgs e) { _session.Player.Forget(); await Automate(false); }
     private async void OnContinue(object s, RoutedEventArgs e) => await Automate(false);
     // Stop só volta quando um clique em andamento termina; a tela não precisa esperar.
-    private void OnPause(object s, RoutedEventArgs e) => Task.Run(() => _session.Stop("Pausado pelo usuário."));
+    private void OnPause(object s, RoutedEventArgs e) => Task.Run(() => _session.Stop(Texts.PausedByUser));
 
     private void OnEnd(object s, RoutedEventArgs e)
     {
         _paused = _ending = true;
-        if (_session.Running) Task.Run(() => _session.Stop("Automação encerrada pelo usuário."));
-        else if (!_closingRun) Finish("Automação parada", null);
+        if (_session.Running) Task.Run(() => _session.Stop(Texts.EndedByUser));
+        else if (!_closingRun) Finish(() => Texts.Idle, null);
     }
 
     /// <summary>O usuário encerrou; e a execução já parou, mas a tela ainda está mostrando o resultado dela.</summary>
     private bool _ending, _closingRun;
 
-    private void Finish(string state, string? message)
+    private void Finish(Func<string> state, string? message)
     {
         _paused = _ending = false;
-        AutoState.Text = state;
+        State(state);
         AutoText.Text = message ?? "";
         AutoText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         ConfirmButton.Visibility = Visibility.Collapsed;
         Buttons();
     }
+
+    private void State(Func<string> state) => AutoState.Text = (_state = state)();
 
     private async Task Automate(bool single)
     {
@@ -248,7 +321,8 @@ public partial class MainView : UserControl
         _session.Player.GuessTreasure = GuessBox.IsChecked == true;
         _session.Player.Race = RaceBox.IsChecked == true;
         ConfirmButton.Visibility = AutoText.Visibility = Visibility.Collapsed;
-        AutoState.Text = single ? "Executando uma jogada…" : "Automação em andamento…";
+        ConfirmButton.Tag = null;
+        State(single ? () => Texts.RunningOne : () => Texts.Running);
         Records.Log($"{(single ? "início: uma jogada" : "início: automático")}; modo {Manual?.Label() ?? "Automático"}; primeira jogada={_session.Player.OpenFirst}; "
             + $"contínuo={_session.Player.Continuous}; bandeiras={_session.Player.PlaceFlags}; chute={_session.Player.GuessTreasure}; relógio={_session.Player.Race}");
         var run = _session.RunAsync(single, OwnHandle);
@@ -282,23 +356,24 @@ public partial class MainView : UserControl
         if (r.Reason == StopReason.Won)
         {
             // Na tela de vitória o jogo revela minas que a leitura não conhece; isso não é um problema a apontar.
-            SetBanner("✓", "partida concluída", "#D9F2E3", "#00592A");
+            _won = true;
+            SetBanner("✓", () => Texts.BannerWon, "#D9F2E3", "#00592A");
             SummaryText.Text = FactsText.Text = WarningText.Text = "";
         }
-        var made = r.Moves == 0 ? "" : r.Moves == 1 ? " 1 jogada feita." : $" {r.Moves} jogadas feitas.";
-        if (_ending) { Finish("Automação parada", $"Encerrada pelo usuário.{made}{(r.Reason == StopReason.ClickUncertain ? " " + r.Message : "")}"); return; }
+        var made = r.Moves == 0 ? "" : " " + Texts.MovesMade(r.Moves);
+        if (_ending) { Finish(() => Texts.Idle, $"{Texts.EndedSummary}{made}{(r.Reason == StopReason.ClickUncertain ? " " + r.Message : "")}"); return; }
         _paused = r.Reason != StopReason.Won && (!single || _paused); // "Continuar" retoma só o modo automático; uma jogada avulsa não desfaz a pausa
-        AutoState.Text = r.Reason switch
+        State(r.Reason switch
         {
-            StopReason.Won => "Partida concluída", StopReason.StepDone => "Jogada confirmada", StopReason.UnknownMode => "Escolha o modo",
-            _ => single ? "Jogada não concluída" : "Automação pausada",
-        };
-        AutoText.Text = r.Message + made + (kept is null ? "" : kept.Saved ? " A captura foi preservada." : " Não foi possível gravar a captura desta tela.");
+            StopReason.Won => () => Texts.GameWon, StopReason.StepDone => () => Texts.StepConfirmed, StopReason.UnknownMode => () => Texts.ChooseMode,
+            _ => single ? () => Texts.StepNotFinished : () => Texts.Paused,
+        });
+        AutoText.Text = r.Message + made + (kept is null ? "" : " " + (kept.Saved ? Texts.CaptureKept : Texts.CaptureNotKept));
         AutoText.Visibility = Visibility.Visible;
         StatusText.Text = MinesNote(o: r.Seen);
         if (_reading is not null && _session.Player.Untrusted(_reading) is { Length: > 0 } doubt)
         {
-            ConfirmButton.Content = $"Conferi no jogo: {(doubt.Length == 1 ? $"todo {doubt[0]} está correto" : $"os números {string.Join(", ", doubt)} estão corretos")}";
+            ConfirmButton.Content = Texts.IConfirmed(doubt);
             ConfirmButton.Tag = doubt;
             ConfirmButton.Visibility = Visibility.Visible;
         }
@@ -308,11 +383,9 @@ public partial class MainView : UserControl
     private string MinesNote(Observation? o)
     {
         var known = _session.Player.KnownMines;
-        if (known.Count == 0 || o?.Reading.Board is not { } b) return "Pronto.";
+        if (known.Count == 0 || o?.Reading.Board is not { } b) return Texts.Ready;
         var marked = known.Count(i => i < b.Cells.Count && b.Cells[i].Content is Seen.Flag or Seen.Detonated);
-        return marked == 0 ? $"Minas comprovadas nesta partida, sem marcar no jogo: {known.Count}."
-            : marked == known.Count ? $"Minas comprovadas nesta partida: {known.Count}, todas marcadas no jogo."
-            : $"Minas comprovadas nesta partida: {known.Count} ({marked} marcadas no jogo).";
+        return Texts.KnownMines(known.Count, marked);
     }
 
     private async void OnConfirm(object s, RoutedEventArgs e)
@@ -327,33 +400,33 @@ public partial class MainView : UserControl
         await ReanalyzeAsync();
         var kept = await Task.Run(() => Records.Keep(shot, reading, $"números confirmados: {list}"));
         Records.Log($"números confirmados pelo usuário: {list}; {(kept.Saved ? $"captura {kept.Path}" : $"captura NÃO preservada: {kept.Error}")}");
-        if (unsaved is not null) StatusText.Text = $"Confirmado só até fechar o aplicativo: {unsaved}";
-        else if (!kept.Saved) StatusText.Text = "Número confirmado. Não foi possível gravar a captura desta tela.";
+        if (unsaved is not null) StatusText.Text = Texts.ConfirmedUntilClose(unsaved);
+        else if (!kept.Saved) StatusText.Text = Texts.ConfirmedNotCaptured;
     }
 
-    internal void StopForClosing() => _session.Stop("Aplicativo fechado.");
+    internal void StopForClosing() => _session.Stop(Texts.AppClosed);
 
     // ------------------------------------------------------------ apresentação
 
     private void SetShot(Snapshot shot)
     {
         // Uma captura nova invalida as conclusões da anterior.
-        (_shot, _reading, _analysis) = (shot, null, null);
+        (_shot, _reading, _analysis, _won) = (shot, null, null, false);
         RealBoard.Image = shot.ToBitmap();
-        RealTitle.Text = $"Tabuleiro real: {shot.Origin}";
-        ReadTitle.Text = "Tabuleiro interpretado";
-        SetBanner("–", "aguardando análise", "#E9EBF1", "#1F2430");
+        RealTitle.Text = Texts.RealBoardFrom(shot.Origin());
+        ReadTitle.Text = Texts.ReadBoard;
+        SetBanner("–", () => Texts.AwaitingAnalysis, "#E9EBF1", "#1F2430");
         SummaryText.Text = FactsText.Text = WarningText.Text = "";
         MoveList.Items.Clear();
-        StatusText.Text = $"Imagem de {shot.Width}x{shot.Height} pronta para análise.";
+        StatusText.Text = Texts.ImageReady(shot.Width, shot.Height);
         Redraw();
     }
 
-    private void SetBanner(string number, string label, string back, string fore)
+    private void SetBanner(string number, Func<string> label, string back, string fore)
     {
         _banner = (number, label, back, fore);
         CountText.Text = number;
-        CountLabel.Text = label;
+        CountLabel.Text = label();
         var (b, f) = Theme.Banner(back, fore);
         Banner.Background = b;
         CountText.Foreground = CountLabel.Foreground = f;
@@ -368,67 +441,59 @@ public partial class MainView : UserControl
         if (a is null || r.Board is not { } b)
         {
             var unknownMode = r.Board is not null;
-            SetBanner("–", unknownMode ? "modo não reconhecido" : "tabuleiro não interpretado", "#F6E3D3", "#7A3B00");
-            SummaryText.Text = unknownMode ? $"Não reconheci o modo desta partida: {r.ModeNote}. Escolha o modo na lista." : r.Failure ?? "";
+            SetBanner("–", unknownMode ? () => Texts.UnknownModeBanner : () => Texts.UnreadBoardBanner, "#F6E3D3", "#7A3B00");
+            SummaryText.Text = unknownMode ? Texts.UnknownModeSummary(r.ModeNote) : r.Failure ?? "";
             FactsText.Text = WarningText.Text = "";
-            StatusText.Text = unknownMode ? "Aguardando a escolha do modo." : "Não foi possível interpretar esta imagem.";
+            StatusText.Text = unknownMode ? Texts.WaitingForMode : Texts.CannotRead;
             Redraw();
             return;
         }
 
         var bad = a.Solution.Status == SolveStatus.Contradiction;
         var n = a.Actions;
-        var what = a.Mode switch
-        {
-            GameMode.Flags => n == 1 ? "mina para marcar" : "minas para marcar",
-            GameMode.Detonation => n == 1 ? "mina para detonar" : "minas para detonar",
-            _ => n == 1 ? "jogada garantida" : "jogadas garantidas",
-        };
-        if (bad) SetBanner("!", "contradição encontrada", "#FBE0C4", "#8A4500");
-        else if (a.Treasure is { Confirmed.Count: > 0 } found) SetBanner($"{found.Confirmed.Count}", found.Confirmed.Count == 1 ? "tesouro comprovado" : "tesouros comprovados", "#FCEBC0", "#6B4700");
-        else if (a.Treasure is { Candidates.Count: > 0 } open && n == 0) SetBanner($"{open.Candidates.Count}", "casas candidatas ao tesouro", "#FCEBC0", "#6B4700");
+        var mode = a.Mode;
+        Func<string> what = () => mode switch { GameMode.Flags => Texts.BannerFlags(n), GameMode.Detonation => Texts.BannerDetonate(n), _ => Texts.BannerSafe(n) };
+        if (bad) SetBanner("!", () => Texts.BannerContradiction, "#FBE0C4", "#8A4500");
+        else if (a.Treasure is { Confirmed.Count: > 0 } found) SetBanner($"{found.Confirmed.Count}", () => Texts.BannerTreasure(found.Confirmed.Count), "#FCEBC0", "#6B4700");
+        else if (a.Treasure is { Candidates.Count: > 0 } open && n == 0) SetBanner($"{open.Candidates.Count}", () => Texts.BannerCandidates, "#FCEBC0", "#6B4700");
         else SetBanner($"{n}", what, n > 0 ? "#D9F2E3" : "#E9EBF1", n > 0 ? "#00592A" : "#1F2430");
         SummaryText.Text = a.Summary;
         var sideText = a.Mode switch
         {
-            GameMode.Detonation => $"Faltam detonar: {r.Side.Boxed?.ToString() ?? "não lido"}   Toques: {(r.Side.Plain.Count == 1 ? r.Side.Plain[0].ToString() : "não lido")}\n",
-            GameMode.Flags => $"Bandeiras que faltam: {r.Side.Boxed?.ToString() ?? "não lido"}\n",
-            GameMode.Taps => $"Toques que faltam: {r.Side.Boxed?.ToString() ?? "não lido"}\n",
-            GameMode.Treasure when a.Treasure is { } t => $"Tesouros que faltam: {t.Remaining?.ToString() ?? "não lido"}\n"
-                + $"Candidatas ao tesouro: {t.Candidates.Count} (sem a regra do tesouro: {t.Before}){(t.Complete ? "" : ", cálculo interrompido pelo tempo")}\n",
+            GameMode.Detonation => Texts.SideDetonation(r.Side.Boxed, r.Side.Plain.Count == 1 ? r.Side.Plain[0] : null),
+            GameMode.Flags => Texts.SideFlags(r.Side.Boxed),
+            GameMode.Taps => Texts.SideTaps(r.Side.Boxed),
+            GameMode.Treasure when a.Treasure is { } t => Texts.SideTreasure(t.Remaining, t.Candidates.Count, t.Before, t.Complete),
             _ => "",
         };
         var special = b.Cells.Count(c => c.IsBlocked);
         var blown = b.Count(Seen.Detonated);
-        FactsText.Text = $"Tabuleiro: {b.Rows} linhas x {b.Cols} colunas\n"
+        FactsText.Text = Texts.BoardSize(b.Rows, b.Cols)
             + sideText
-            + (special > 0 ? $"Casas do desenho (X), sem jogada: {special}\n" : "")
-            + (blown > 0 ? $"Minas detonadas: {blown}\n" : "")
-            + $"Minas comprovadas: {a.Solution.Mines}\n"
-            + $"Fechadas: {b.Count(Seen.Closed)}   Bandeiras: {b.Count(Seen.Flag)}   “?”: {b.Count(Seen.Question)}\n"
-            + $"Não reconhecidas: {b.Count(Seen.Unknown)}\n"
-            + $"Total: {a.TotalNote}";
+            + (special > 0 ? Texts.DrawingCells(special) : "")
+            + (blown > 0 ? Texts.Detonated(blown) : "")
+            + Texts.Facts(a.Solution.Mines, b.Count(Seen.Closed), b.Count(Seen.Flag), b.Count(Seen.Question), b.Count(Seen.Unknown), a.TotalNote);
         // Nos desafios o contador da lateral não é usado; não encontrá-lo não é um problema a apontar.
         WarningText.Text = string.Join("\n", r.Warnings.Where(w => a.Mode == GameMode.Normal || w != r.CounterNote).Select(w => "⚠ " + char.ToUpper(w[0]) + w[1..]));
-        ReadTitle.Text = "Tabuleiro interpretado";
-        StatusText.Text = $"Leitura em {r.Elapsed.TotalMilliseconds:F0} ms, solução em {a.Solution.Elapsed.TotalMilliseconds:F1} ms.";
+        ReadTitle.Text = Texts.ReadBoard;
+        StatusText.Text = Texts.Timing(r.Elapsed.TotalMilliseconds, a.Solution.Elapsed.TotalMilliseconds);
 
         foreach (var s in a.Suggestions.OrderBy(s => s.Kind switch { ActionKind.RemoveFlag => 0, ActionKind.Open or ActionKind.Detonate => 1, _ => 2 }))
-            MoveList.Items.Add(new Row($"{s.Kind switch { ActionKind.Open => "Abrir", ActionKind.Detonate => "Detonar", ActionKind.PlaceFlag => "Mina em", _ => "Bandeira errada em" }} L{s.Row + 1} C{s.Col + 1}  ·  {Why(s.Proof)}", s.Row, s.Col));
+            MoveList.Items.Add(new Row($"{s.Kind switch { ActionKind.Open => Texts.RowOpen, ActionKind.Detonate => Texts.RowDetonate, ActionKind.PlaceFlag => Texts.RowFlag, _ => Texts.RowWrongFlag }} {Texts.Cell(s.Row + 1, s.Col + 1)}  ·  {Why(s.Proof)}", s.Row, s.Col));
         // Poucas candidatas cabem na lista; muitas aparecem só no tabuleiro.
         if (a.Treasure is { Candidates.Count: <= 12 } hunt)
             foreach (var i in hunt.Candidates.Except(hunt.Confirmed))
-                MoveList.Items.Add(new Row($"Possível tesouro L{i / b.Cols + 1} C{i % b.Cols + 1}{(i == hunt.Guess ? "  ·  padrão de chute" : "")}", i / b.Cols, i % b.Cols));
+                MoveList.Items.Add(new Row(Texts.PossibleTreasure(Texts.Cell(i / b.Cols + 1, i % b.Cols + 1), i == hunt.Guess), i / b.Cols, i % b.Cols));
         Redraw();
     }
 
     private static string Why(Proof p) => p switch
     {
-        Proof.Basic => "regra direta", Proof.Sets => "comparação de números", Proof.Enumeration => "todas as combinações", Proof.MineTotal => "total de minas",
-        Proof.Treasure => "regra do tesouro", _ => "",
+        Proof.Basic => Texts.ProofBasic, Proof.Sets => Texts.ProofSets, Proof.Enumeration => Texts.ProofEnumeration, Proof.MineTotal => Texts.ProofTotal,
+        Proof.Treasure => Texts.ProofTreasure, _ => "",
     };
 
-    private void OnLayout(object s, SelectionChangedEventArgs e) => Arrange();
+    private void OnLayout(object s, SelectionChangedEventArgs e) { if (!_translating) Arrange(); }
 
     /// <summary>Ao lado do jogo (janela estreita) o tabuleiro real já está à vista; mostra só o interpretado e as conclusões abaixo.</summary>
     private void Arrange()
@@ -477,16 +542,16 @@ public partial class MainView : UserControl
         var i = r * b.Cols + c;
         var seen = b[r, c] switch
         {
-            { IsBlocked: true } => "X", { Content: Seen.Treasure } => "baú encontrado", { Content: Seen.Detonated } => "mina detonada", { Content: Seen.Open, Number: 0 } => "vazia", { Content: Seen.Open } x => $"número {x.Number}",
-            { Content: Seen.Closed } => "fechada", { Content: Seen.Flag } => "bandeira", { Content: Seen.Question } => "interrogação", _ => "não reconhecida",
+            { IsBlocked: true } => "X", { Content: Seen.Treasure } => Texts.SeenChest, { Content: Seen.Detonated } => Texts.SeenDetonated, { Content: Seen.Open, Number: 0 } => Texts.SeenEmpty, { Content: Seen.Open } x => Texts.SeenNumber(x.Number),
+            { Content: Seen.Closed } => Texts.SeenClosed, { Content: Seen.Flag } => Texts.SeenFlag, { Content: Seen.Question } => Texts.SeenQuestion, _ => Texts.SeenUnknown,
         };
         var verdict = a.Solution.Verdicts[i] switch
         {
-            Verdict.Safe => $" Conclusão: segura ({Why(a.Solution.Proofs[i])}).", Verdict.Mine => $" Conclusão: mina ({Why(a.Solution.Proofs[i])}).",
-            _ => b[r, c].Content == Seen.Open ? "" : " Conclusão: indeterminada.",
+            Verdict.Safe => Texts.VerdictSafe(Why(a.Solution.Proofs[i])), Verdict.Mine => Texts.VerdictMine(Why(a.Solution.Proofs[i])),
+            _ => b[r, c].Content == Seen.Open ? "" : Texts.VerdictOpen,
         };
         var note = _reading.Cells[i].Note;
-        StatusText.Text = $"Linha {r + 1}, coluna {c + 1}: {seen}, semelhança {_reading.Cells[i].Score:P0}.{verdict}{(note == "" ? "" : $" Observação: {note}.")}";
+        StatusText.Text = Texts.CellDetails(r + 1, c + 1, seen, _reading.Cells[i].Score, verdict, note);
     }
 
     private void Mark((int R, int C)? cell)

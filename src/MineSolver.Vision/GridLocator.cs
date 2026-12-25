@@ -1,4 +1,5 @@
 using OpenCvSharp;
+using MineSolver.Core;
 
 namespace MineSolver.Vision;
 
@@ -16,18 +17,18 @@ internal static class GridLocator
     {
         var blobs = Faces(bgr, ClosedFace - 2, ClosedFace + 2);
         blobs.AddRange(Faces(bgr, OpenFace - 1, OpenFace + 2));
-        if (blobs.Count < 4) throw new NotFoundException("Tabuleiro não encontrado. O jogo pode estar em um menu, com propaganda, pausado ou com outro tema.");
+        if (blobs.Count < 4) throw new NotFoundException(Texts.BoardNotFound);
 
         var pitch = Pitch(blobs);
         blobs.RemoveAll(b => b.Size < 0.68 * pitch || b.Size > 0.97 * pitch);
         var lattice = Largest(blobs, pitch);
-        if (lattice.Count < 4) throw new NotFoundException("Nenhum conjunto regular de casas foi encontrado.");
+        if (lattice.Count < 4) throw new NotFoundException(Texts.NoRegularCells);
 
         // Ajuste por mínimos quadrados: tolera casas sem reconhecer e arredondamentos de escala.
         var (x0, px) = Fit(lattice.Select(k => ((double)k.Col, k.Blob.X)));
         var (y0, py) = Fit(lattice.Select(k => ((double)k.Row, k.Blob.Y)));
-        if (double.IsNaN(px) || double.IsNaN(py)) throw new NotFoundException("Tabuleiro com menos de duas linhas ou colunas visíveis.");
-        if (Math.Abs(px - py) > 0.04 * px) throw new NotFoundException("As casas encontradas não formam uma grade quadrada.");
+        if (double.IsNaN(px) || double.IsNaN(py)) throw new NotFoundException(Texts.BoardTooSmall);
+        if (Math.Abs(px - py) > 0.04 * px) throw new NotFoundException(Texts.NotSquareGrid);
 
         // Casas ilhadas (cercadas por casas cobertas) entram se estiverem exatamente na mesma malha.
         var all = new HashSet<(int R, int C)>();
@@ -40,7 +41,7 @@ internal static class GridLocator
         var grid = new Grid(r1 - r0 + 1, c1 - c0 + 1, x0 + (c0 - 0.5) * px, y0 + (r0 - 0.5) * py, px, py);
         // Basta para ajustar a malha; BoardReader ainda exige que a maioria das casas seja reconhecida uma a uma.
         if (all.Count < 0.25 * grid.Rows * grid.Cols)
-            throw new NotFoundException($"Só {all.Count} de {grid.Rows * grid.Cols} casas têm aparência conhecida; a grade não é confiável.");
+            throw new NotFoundException(Texts.UnreliableGrid(all.Count, grid.Rows * grid.Cols));
         return grid;
     }
 
@@ -65,10 +66,10 @@ internal static class GridLocator
             if (ok < 0.6 * rows * cols) sides.Add(name);
         }
         double p = g.PitchX, d = 0.12 * p, t = 0.16 * p;
-        Check("esquerda", g.Left - d - t, g.Top, t, g.Bottom - g.Top);
-        Check("direita", g.Right + d, g.Top, t, g.Bottom - g.Top);
-        Check("cima", g.Left, g.Top - d - t, g.Right - g.Left, t);
-        Check("baixo", g.Left, g.Bottom + d, g.Right - g.Left, t);
+        Check(Texts.SideLeft, g.Left - d - t, g.Top, t, g.Bottom - g.Top);
+        Check(Texts.SideRight, g.Right + d, g.Top, t, g.Bottom - g.Top);
+        Check(Texts.SideTop, g.Left, g.Top - d - t, g.Right - g.Left, t);
+        Check(Texts.SideBottom, g.Left, g.Bottom + d, g.Right - g.Left, t);
         return sides;
     }
 
@@ -101,7 +102,7 @@ internal static class GridLocator
                 if (Math.Abs(a.Y - b.Y) < 0.2 * a.Size && b.X - a.X > 0.9 * a.Size) best = Math.Min(best, b.X - a.X);
             if (best < 1.6 * a.Size) gaps.Add(best);
         }
-        if (gaps.Count < 2) throw new NotFoundException("Nenhuma fileira de casas foi encontrada.");
+        if (gaps.Count < 2) throw new NotFoundException(Texts.NoRowFound);
         gaps.Sort();
         return gaps[gaps.Count / 2];
     }

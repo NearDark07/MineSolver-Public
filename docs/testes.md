@@ -1,5 +1,7 @@
 # Testes
 
+[English](testing.md) · **Português (Brasil)**
+
 ```powershell
 dotnet test MineSolver.slnx -c Release
 ```
@@ -8,7 +10,7 @@ Os testes não interagem com a área de trabalho e não precisam do jogo instala
 
 | Projeto | O que verifica |
 | --- | --- |
-| `MineSolver.Core.Tests` | Solver comparado com força bruta em tabuleiros sorteados, casos conhecidos, regras dos modos, Caça ao Tesouro, regiões não jogáveis e continuidade do total de minas entre leituras |
+| `MineSolver.Core.Tests` | Textos nos dois idiomas; solver comparado com força bruta em tabuleiros sorteados, casos conhecidos, regras dos modos, Caça ao Tesouro, regiões não jogáveis e continuidade do total de minas entre leituras |
 | `MineSolver.Vision.Tests` | Leitura de telas sintéticas em várias dimensões e escalas: casas, contadores, modos, diálogo de vitória, obstruções e recusas |
 | `MineSolver.Automation.Tests` | Execução em um jogo simulado: lotes, paradas, troca de partida, objetivos dos desafios, modo contínuo e palpites opcionais. Também a atualidade da captura, com quadros simulados, as regras de entrega dos cliques e a gravação e retenção de arquivos |
 

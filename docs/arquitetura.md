@@ -1,5 +1,7 @@
 # Arquitetura
 
+[English](architecture.md) · **Português (Brasil)**
+
 O MineSolver é escrito em C# para .NET 10 e dividido em quatro projetos. As dependências seguem uma única direção: a interface conhece
 a automação, que conhece a leitura e o motor matemático; o motor não conhece nenhum dos outros.
 
@@ -41,7 +43,7 @@ uma captura interrompida não a confirma, e a execução para depois de uma espe
 - **Contadores.** `CounterReader` lê o contador de minas e, nos desafios, o quadro colorido do objetivo.
 - **Modo.** `ModeReader` exige que o desenho no meio do tabuleiro e a cor do quadro lateral concordem. A partida Normal é a que não
   tem nenhum dos dois e cujo contador foi lido.
-- **Diálogo de vitória.** `DialogReader` exige o painel, o título e o botão "Novo Jogo" nas posições esperadas.
+- **Diálogo de vitória.** `DialogReader` exige o painel, o título e o botão de nova partida ("Novo Jogo" ou "New Game", no mesmo idioma do título) nas posições esperadas.
 
 As formas de referência são desenhos próprios, descritos em código por linhas, arcos e polígonos (`Templates` e `Sketch`), com
 parâmetros ajustados para corresponder à aparência do jogo. O projeto não inclui imagens do jogo.
@@ -104,6 +106,12 @@ sem abrir janela, mover o mouse ou clicar. As conferências feitas a cada clique
 apenas arquivos com nome e conteúdo do aplicativo (nas capturas, o texto guarda o resumo SHA-256 da imagem), nunca em subpastas, e não atua em pastas ou arquivos que sejam
 redirecionamentos.
 
+## Idiomas
+
+Os textos mostrados ao usuário ficam em `MineSolver.Core/Localization`, com cada idioma lado a lado; um idioma novo é mais um parâmetro
+do mesmo método, e o compilador aponta o que faltar. A leitura do tabuleiro, dos contadores e do modo usa somente cor, forma e posição,
+por isso não depende do idioma do jogo. A exceção é o diálogo de vitória, que também confere o título e o botão.
+
 ## Diagnóstico
 
 `MineSolver.exe --render imagem.png saida.png` gera a imagem da interface para um arquivo, sem abrir janela, e grava
@@ -113,6 +121,7 @@ substituídos.
 | Variável de ambiente opcional | Valores |
 | --- | --- |
 | `MINESOLVER_TEMA` | `escuro` |
+| `MINESOLVER_IDIOMA` | `pt-BR` ou `en-US`; vale só para a imagem gerada |
 | `MINESOLVER_LAYOUT` | `painel` (janela estreita) ou `real` (somente o tabuleiro real) |
 | `MINESOLVER_ALTURA` | Altura em pixels, usada com o layout `painel` |
 | `MINESOLVER_MODO` | `Normal`, `Classic`, `Flags`, `Detonation`, `Taps` ou `Treasure` |

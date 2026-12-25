@@ -160,64 +160,64 @@
   <DockPanel Margin="12">
     <StackPanel DockPanel.Dock="Top">
       <WrapPanel>
-        <Button x:Name="ArrangeButton" Content="Organizar janelas" Click="OnArrange" ToolTip="Coloca o jogo à esquerda e o MineSolver à direita, uma única vez" />
-        <Button x:Name="BothButton" Content="Capturar e analisar (F5)" Click="OnBoth" />
-        <CheckBox x:Name="DarkBox" Content="Tema escuro" Click="OnTheme" VerticalAlignment="Center" Margin="6,0,0,6" />
+        <Button x:Name="ArrangeButton" Click="OnArrange" />
+        <Button x:Name="BothButton" Click="OnBoth" />
+        <CheckBox x:Name="DarkBox" Click="OnTheme" VerticalAlignment="Center" Margin="6,0,12,6" />
+        <ComboBox x:Name="LanguageBox" SelectionChanged="OnLanguage" Width="104" Margin="0,0,0,6" VerticalContentAlignment="Center">
+          <ComboBoxItem Content="Português" />
+          <ComboBoxItem Content="English" />
+        </ComboBox>
       </WrapPanel>
       <Border Style="{StaticResource Card}" Margin="0,2,0,8" Padding="10,8,4,4">
         <StackPanel>
           <WrapPanel Margin="0,0,0,2">
-            <TextBlock Text="Modo" VerticalAlignment="Center" Margin="0,0,6,6" />
+            <TextBlock x:Name="ModeLabel" VerticalAlignment="Center" Margin="0,0,6,6" />
             <ComboBox x:Name="ModeBox" SelectedIndex="0" SelectionChanged="OnMode" Width="170" Margin="0,0,10,6" VerticalContentAlignment="Center">
-              <ComboBoxItem Content="Automático" />
-              <ComboBoxItem Content="Normal" />
-              <ComboBoxItem Content="Clássico" />
-              <ComboBoxItem Content="Bandeiras" />
-              <ComboBoxItem Content="Detonação" />
-              <ComboBoxItem Content="Toques" />
-              <ComboBoxItem Content="Caça ao Tesouro" />
+              <ComboBoxItem />
+              <ComboBoxItem />
+              <ComboBoxItem />
+              <ComboBoxItem />
+              <ComboBoxItem />
+              <ComboBoxItem />
+              <ComboBoxItem />
             </ComboBox>
             <TextBlock x:Name="ModeHint" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,0,6" TextWrapping="Wrap" />
           </WrapPanel>
           <WrapPanel>
-            <Button x:Name="StartButton" Content="Iniciar automático" Click="OnStart" Background="#0B7A43" Foreground="White" BorderBrush="#0B7A43" />
-            <Button x:Name="StepButton" Content="Executar uma jogada" Click="OnStep" />
-            <Button x:Name="PauseButton" Content="Pausar" Click="OnPause" IsEnabled="False" />
-            <Button x:Name="ContinueButton" Content="Continuar" Click="OnContinue" IsEnabled="False" />
-            <Button x:Name="EndButton" Content="Encerrar" Click="OnEnd" IsEnabled="False" />
+            <Button x:Name="StartButton" Click="OnStart" Background="#0B7A43" Foreground="White" BorderBrush="#0B7A43" />
+            <Button x:Name="StepButton" Click="OnStep" />
+            <Button x:Name="PauseButton" Click="OnPause" IsEnabled="False" />
+            <Button x:Name="ContinueButton" Click="OnContinue" IsEnabled="False" />
+            <Button x:Name="EndButton" Click="OnEnd" IsEnabled="False" />
           </WrapPanel>
           <WrapPanel Margin="0,0,0,4">
-            <CheckBox x:Name="FirstBox" Content="Fazer a primeira jogada" Margin="0,0,14,4"
-                      ToolTip="Com o tabuleiro todo fechado, abre uma casa qualquer. Desmarcada, o primeiro toque é seu." />
-            <CheckBox x:Name="ContinuousBox" Content="Modo contínuo" Margin="0,0,14,4" Click="OnContinuous"
-                      ToolTip="Depois de vencer uma partida comum, clica em “Novo Jogo” e segue. Desafios diários não são repetidos." />
-            <CheckBox x:Name="FlagsBox" Content="Marcar minas com bandeira" Margin="0,0,14,4" />
-            <CheckBox x:Name="GuessBox" Content="Chutar o tesouro (pode perder vida)" Margin="0,0,14,4"
-                      ToolTip="Sem jogada garantida, abre a candidata com 3 minas comprovadas em linha mais uma na quina. Só com 2 vidas ou mais." />
-            <CheckBox x:Name="RaceBox" Content="Contra o relógio (chuta assim que identificar)" Margin="0,0,14,4"
-                      ToolTip="Abre a candidata no padrão do tesouro assim que ela aparece, antes das jogadas garantidas. Inclui o chute, mesmo com a outra caixa desmarcada. Só com 2 vidas ou mais." />
+            <CheckBox x:Name="FirstBox" Margin="0,0,14,4" />
+            <CheckBox x:Name="ContinuousBox" Margin="0,0,14,4" Click="OnContinuous" />
+            <CheckBox x:Name="FlagsBox" Margin="0,0,14,4" />
+            <CheckBox x:Name="GuessBox" Margin="0,0,14,4" />
+            <CheckBox x:Name="RaceBox" Margin="0,0,14,4" />
           </WrapPanel>
           <DockPanel Margin="0,0,6,4">
-            <TextBlock DockPanel.Dock="Right" Text="F8 interrompe" Foreground="{DynamicResource Dim}" VerticalAlignment="Top" />
-            <TextBlock x:Name="AutoState" Text="Automação parada" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="F8Text" DockPanel.Dock="Right" Foreground="{DynamicResource Dim}" VerticalAlignment="Top" />
+            <TextBlock x:Name="AutoState" FontWeight="SemiBold" TextWrapping="Wrap" />
           </DockPanel>
           <TextBlock x:Name="AutoText" TextWrapping="Wrap" Margin="0,0,6,4" Visibility="Collapsed" />
           <Button x:Name="ConfirmButton" Click="OnConfirm" Visibility="Collapsed" HorizontalAlignment="Left" Background="{DynamicResource ConfirmBack}" BorderBrush="#E08A1E" />
         </StackPanel>
       </Border>
     </StackPanel>
-    <Expander x:Name="Diagnostics" DockPanel.Dock="Bottom" Header="Diagnóstico e capturas" Margin="0,6,0,0">
+    <Expander x:Name="Diagnostics" DockPanel.Dock="Bottom" Margin="0,6,0,0">
       <StackPanel Margin="0,6,0,0">
         <WrapPanel>
-          <Button x:Name="DetectButton" Content="Detectar jogo" Click="OnDetect" />
-          <Button x:Name="CaptureButton" Content="Capturar" Click="OnCapture" />
-          <Button x:Name="AnalyzeButton" Content="Analisar" Click="OnAnalyze" IsEnabled="False" />
-          <Button x:Name="OpenButton" Content="Abrir imagem…" Click="OnOpen" />
-          <Button x:Name="SaveButton" Content="Salvar captura" Click="OnSave" IsEnabled="False" />
+          <Button x:Name="DetectButton" Click="OnDetect" />
+          <Button x:Name="CaptureButton" Click="OnCapture" />
+          <Button x:Name="AnalyzeButton" Click="OnAnalyze" IsEnabled="False" />
+          <Button x:Name="OpenButton" Click="OnOpen" />
+          <Button x:Name="SaveButton" Click="OnSave" IsEnabled="False" />
           <ComboBox x:Name="LayoutBox" SelectedIndex="0" SelectionChanged="OnLayout" Width="140" Margin="0,0,6,6" VerticalContentAlignment="Center">
-            <ComboBoxItem Content="Lado a lado" />
-            <ComboBoxItem Content="Só o real" />
-            <ComboBoxItem Content="Só o interpretado" />
+            <ComboBoxItem />
+            <ComboBoxItem />
+            <ComboBoxItem />
           </ComboBox>
         </WrapPanel>
         <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto">
@@ -226,7 +226,7 @@
       </StackPanel>
     </Expander>
     <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,8,0,0" Padding="10,6">
-      <TextBlock x:Name="StatusText" Text="Abra uma partida no Microsoft Minesweeper, revele uma casa e clique em “Organizar janelas”." TextWrapping="Wrap" />
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
     </Border>
     <Grid>
       <Grid.ColumnDefinitions>
@@ -242,7 +242,7 @@
       </Grid.RowDefinitions>
       <Border x:Name="RealCard" Style="{StaticResource Card}">
         <DockPanel>
-          <TextBlock x:Name="RealTitle" DockPanel.Dock="Top" Style="{StaticResource Title}" Text="Tabuleiro real" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="RealTitle" DockPanel.Dock="Top" Style="{StaticResource Title}" TextTrimming="CharacterEllipsis" />
           <!-- Mesma altura das caixas do interpretado: os dois tabuleiros ficam alinhados e do mesmo tamanho. -->
           <Border DockPanel.Dock="Top" Height="{Binding ActualHeight, ElementName=ReadOptions}" Margin="0,0,0,4" />
           <local:BoardView x:Name="RealBoard" />
@@ -251,11 +251,11 @@
       <Border x:Name="ReadCard" Grid.Column="2" Style="{StaticResource Card}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top">
-            <TextBlock x:Name="ReadTitle" Style="{StaticResource Title}" Text="Tabuleiro interpretado" />
+            <TextBlock x:Name="ReadTitle" Style="{StaticResource Title}" />
             <WrapPanel x:Name="ReadOptions" Margin="0,0,0,4">
-              <CheckBox x:Name="SafeBox" Content="Seguras" IsChecked="True" Click="OnToggle" Margin="0,0,14,0" Foreground="{DynamicResource SafeText}" />
-              <CheckBox x:Name="MinesBox" Content="Minas" IsChecked="True" Click="OnToggle" Margin="0,0,14,0" Foreground="{DynamicResource MineText}" />
-              <CheckBox x:Name="UnknownBox" Content="Não reconhecidas" IsChecked="True" Click="OnToggle" Foreground="{DynamicResource UnsureText}" />
+              <CheckBox x:Name="SafeBox" IsChecked="True" Click="OnToggle" Margin="0,0,14,0" Foreground="{DynamicResource SafeText}" />
+              <CheckBox x:Name="MinesBox" IsChecked="True" Click="OnToggle" Margin="0,0,14,0" Foreground="{DynamicResource MineText}" />
+              <CheckBox x:Name="UnknownBox" IsChecked="True" Click="OnToggle" Foreground="{DynamicResource UnsureText}" />
             </WrapPanel>
           </StackPanel>
           <local:BoardView x:Name="ReadBoard" />
@@ -267,12 +267,12 @@
             <Border x:Name="Banner" CornerRadius="5" Padding="12,5" Background="#E9EBF1">
               <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="CountText" Text="–" FontSize="28" FontWeight="Bold" Margin="0,0,10,0" />
-                <TextBlock x:Name="CountLabel" Text="jogadas garantidas" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountLabel" VerticalAlignment="Center" />
               </StackPanel>
             </Border>
             <TextBlock x:Name="SummaryText" Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="SemiBold" />
             <TextBlock x:Name="WarningText" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Warn}" />
-            <TextBlock Text="Conclusões" Style="{StaticResource Title}" Margin="0,8,0,4" />
+            <TextBlock x:Name="ConclusionsTitle" Style="{StaticResource Title}" Margin="0,8,0,4" />
           </StackPanel>
           <ListBox x:Name="MoveList" BorderThickness="0" Background="Transparent" SelectionChanged="OnSelect" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
         </DockPanel>

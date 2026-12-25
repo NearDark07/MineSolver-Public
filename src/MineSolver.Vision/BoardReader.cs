@@ -24,7 +24,7 @@ public static class BoardReader
 
         // Com parte do tabuleiro escondida, um número da borda pareceria ter menos vizinhas e geraria uma falsa garantia.
         var cropped = GridLocator.CroppedSides(bgr, grid);
-        if (cropped.Count > 0) return Fail($"O tabuleiro pode continuar fora da área visível ({string.Join(", ", cropped)}).", grid);
+        if (cropped.Count > 0) return Fail(Texts.Cropped(string.Join(", ", cropped)), grid);
 
         bgr.GetArray(out Vec3b[] image);
         int width = bgr.Width, height = bgr.Height;
@@ -34,17 +34,17 @@ public static class BoardReader
 
         static bool Unread(CellReading c) => c.Cell.Content == Content.Unknown && !c.Cell.IsBlocked;
         var known = cells.Count(c => !Unread(c));
-        if (known < 0.6 * cells.Length) return Fail($"Só {known} de {cells.Length} casas foram reconhecidas; a leitura não é confiável.", grid);
+        if (known < 0.6 * cells.Length) return Fail(Texts.TooFewRead(known, cells.Length), grid);
 
         var (counter, note) = CounterReader.Read(bgr, grid);
         var warnings = new List<string>();
-        if (cells.Count(Unread) is var u and > 0) warnings.Add($"{u} {(u == 1 ? "casa não reconhecida" : "casas não reconhecidas")}");
+        if (cells.Count(Unread) is var u and > 0) warnings.Add(Texts.UnreadWarning(u));
         if (counter is null) warnings.Add(note);
         var board = new VisualBoard(grid.Rows, grid.Cols, cells.Select(c => c.Cell).ToArray(), counter);
         var side = CounterReader.ReadSide(bgr, grid);
         var (mode, modeNote) = ModeReader.Read(bgr, grid, cells, side, counter);
         var reading = new Reading(board, grid, cells, counter, note, null, warnings, clock.Elapsed) { Side = side, Mode = mode, ModeNote = modeNote };
-        if (reading.UnverifiedNumbers is { Length: > 0 } drawn) warnings.Add($"números ainda não validados com captura real: {string.Join(", ", drawn)}");
+        if (reading.UnverifiedNumbers is { Length: > 0 } drawn) warnings.Add(Texts.UnverifiedWarning(string.Join(", ", drawn)));
         return reading;
     }
 
@@ -56,7 +56,7 @@ public static class BoardReader
     {
         var (cx, cy, w, h) = grid.Cell(row, col);
         int left = (int)Math.Floor(cx), top = (int)Math.Floor(cy), wide = (int)Math.Ceiling(w) + 2, tall = (int)Math.Ceiling(h) + 2;
-        if (left + x0 < 0 || top + y0 < 0 || left + x0 + wide > width || top + y0 + tall > height) return new CellReading(VisualCell.Unknown, 0, "casa fora da imagem");
+        if (left + x0 < 0 || top + y0 < 0 || left + x0 + wide > width || top + y0 + tall > height) return new CellReading(VisualCell.Unknown, 0, Texts.CellOutside);
         var patch = new Vec3b[wide * tall];
         for (var y = 0; y < tall; y++)
             for (int x = 0, i = ((top + y0 + y) * width + left + x0) * 4; x < wide; x++, i += 4) patch[y * wide + x] = new Vec3b(bgra[i], bgra[i + 1], bgra[i + 2]);

@@ -71,15 +71,17 @@ internal sealed record Screen(string Board)
         return screen;
     }
 
-    /// <summary>Diálogo de vitória com o botão “Novo Jogo”, sobre um fundo escuro.</summary>
-    public static Mat Dialog(double scale = 1, bool title = true, bool button = true)
+    /// <summary>Diálogo de vitória com o botão “Novo Jogo” (ou “New Game”), sobre um fundo escuro.</summary>
+    public static Mat Dialog(double scale = 1, bool title = true, bool button = true, bool english = false, bool? englishButton = null, bool hovered = false)
     {
         using var m = new Mat(1000, 1500, MatType.CV_8UC3, new Scalar(38, 33, 33));
         const int left = 226, top = 220;
         Cv2.Rectangle(m, new Rect(left, top, 1048, 590), new Scalar(200, 185, 176), -1);
         Cv2.Rectangle(m, new Rect(left + 30, top + 120, 988, 360), new Scalar(84, 77, 70), -1);
-        if (title) Paste(Templates.WinTitle, m, left + 390, top + 30);
-        if (button) Paste(Templates.WinNewGame, m, left + 112, top + 515);
+        if (title) Paste(english ? Templates.WinTitleEnglish : Templates.WinTitle, m, left + (english ? 275 : 390), top + (english ? 32 : 30));
+        if (button) Paste(englishButton ?? english ? Templates.WinNewGameEnglish : Templates.WinNewGame, m, left + 112, top + 515);
+        // O realce do cursor: contorno branco em volta do botão, que cobre a borda escura de baixo.
+        if (hovered) Cv2.Rectangle(m, new Rect(left + 100, top + 511, 284, 55), Scalar.All(255), 4);
         var sized = new Mat();
         Cv2.Resize(m, sized, new Size(), scale, scale, scale < 1 ? InterpolationFlags.Area : InterpolationFlags.Cubic);
         return sized;

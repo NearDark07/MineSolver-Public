@@ -1,3 +1,5 @@
+using MineSolver.Core;
+
 namespace MineSolver.Automation;
 
 /// <summary>De onde vêm os quadros da janela.</summary>
@@ -72,12 +74,12 @@ public sealed class LiveView<T>(IFrameFeed<T> feed, TimeProvider? time = null) w
     public T Confirm(Action check)
     {
         check();
-        if (feed.Ended) throw Lost("A janela do jogo foi fechada.");
+        if (feed.Ended) throw Lost(Texts.GameClosed);
         Pump(0);
         for (var start = Now; !Proven && Now - start < Patience; check()) Pump(20);
         for (var tries = 0; !Proven && tries < Restarts; tries++)
         {
-            if (feed.Ended) throw Lost("A janela do jogo foi fechada.");
+            if (feed.Ended) throw Lost(Texts.GameClosed);
             Reopened++;
             if (!feed.Restart()) continue;
             T? first = null;
@@ -87,7 +89,7 @@ public sealed class LiveView<T>(IFrameFeed<T> feed, TimeProvider? time = null) w
             // O primeiro quadro pode ter sido desenhado um instante antes; se vierem outros logo em seguida, vale o mais novo.
             for (var i = 0; i < 3 && feed.Next(TimeSpan.FromMilliseconds(40)) is { } next; i++) Take(next, true);
         }
-        return Proven ? Latest! : throw Lost("A imagem do jogo deixou de ser atualizada, e não foi possível confirmar o que está na tela. Nada foi clicado depois disso.");
+        return Proven ? Latest! : throw Lost(Texts.ImageStale);
     }
 
     private static GameStopException Lost(string message) => new(StopReason.CaptureLost, message);
