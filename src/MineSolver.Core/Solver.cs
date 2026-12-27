@@ -39,9 +39,9 @@ public sealed record Solution(SolveStatus Status, Verdict[] Verdicts, Proof[] Pr
 
 /// <summary>
 /// Motor de Campo Minado convencional. Uma casa só recebe Safe ou Mine se isso valer em TODAS as configurações
-/// compatíveis com os números (e com o total, se informado). Nunca estima probabilidades nem escolhe palpites.
+/// compatíveis com os números (e com o total, se informado). Não estima probabilidades: isso fica à parte, em Estimate, e nunca muda uma conclusão daqui.
 /// </summary>
-public static class Solver
+public static partial class Solver
 {
     private sealed class ContradictionException(string message, IEnumerable<int> cells) : Exception(message)
     {
@@ -314,7 +314,7 @@ public static class Solver
 
         private int[][] _room = [];
 
-        private sbyte[]? Step(int i, sbyte[] state, int v)
+        public sbyte[]? Step(int i, sbyte[] state, int v)
         {
             tick();
             foreach (var t in region.Groups[i].Touching)

@@ -23,6 +23,8 @@ automation, which knows the reading and the mathematical engine; the engine know
 The conclusions of an analysis remain valid while only its own moves change the board. Any unexpected change discards the rest of the
 batch.
 
+With probabilistic moves allowed and no useful guaranteed move, the batch is replaced by a single move, and the cycle starts again.
+
 ## Capture
 
 The window is located by the identity of the game's Microsoft Store package; window titles are not queried. The image comes from
@@ -69,6 +71,16 @@ two identical readings. A counter lagging longer than that interval would still 
 A cell is only classified as safe or mine if the conclusion holds in every configuration. If the numbers are incompatible with each
 other, no conclusion is presented. Regions that exceed the calculation limit are reported as incomplete.
 
+### Probabilities
+
+`Solver.Estimate` (`Probability.cs`) is separate from the guaranteed engine and never changes its conclusions. It runs only when
+probabilistic moves are allowed and no guaranteed move is useful. Using the same independent regions, it counts in how many configurations
+each cell has a mine and combines the regions with the mine total and with the cells that touch no number.
+
+Without a reliable total, the density of mines is deduced from the numbers in view, and the result is an estimate. Counting is limited to
+one second; a region that exceeds the limit receives no move, and the others are estimated in the same way. Between equal chances, the
+cell most likely to open the board or to inform about its neighbors is preferred.
+
 ## Modes
 
 The engine is the same in every mode; the allowed actions change, defined in `ModeRules`.
@@ -85,6 +97,17 @@ The regions without playable cells, present in challenges, contain no mines and 
 uses the rule that the chest is away from the border and has every neighbor mined. The optional guesses of this mode are separate moves
 and are never part of a batch.
 
+Probabilistic moves are also separate, and follow the goal of each mode:
+
+| Mode | Probabilistic move |
+| --- | --- |
+| Normal | Opens the cell least likely to be a mine |
+| Classic, Taps and Treasure Hunt | The same, only when two or more lives are read |
+| Flags | Flags the most likely mine, taking the flags already placed as correct |
+| Detonation | While taps exceed the mines left to detonate, opens a proven safe cell that informs about undetermined neighbors; otherwise, detonates the most likely mine. With no spare tap, only proven ones |
+
+The application options are independent of the recognized mode, which still decides which actions are valid.
+
 ## Execution safeguards
 
 - `Clicker` is the only component that sends clicks. Before each one, it checks the identity, position, size, scale and focus of the game
@@ -94,11 +117,14 @@ and are never part of a batch.
   discarded, if conditions change at the moment of sending. A click is only considered delivered when the button was pressed at the point
   and released. Without that confirmation the run stops, and the button is released if it still appears pressed and the user pressed no
   button in the meantime.
-- The F8 key is registered globally, on its own thread. If registration fails, automation does not start.
+- F8 and F2 are registered globally during the run (`HotKeys`), on their own thread. If F8 cannot be registered, automation does not start;
+  F2 is an additional key.
+- F1 is registered only while the game window is in the foreground. `StartKey` decides whether it starts, continues or does nothing;
+  holding the key does not repeat it, and a run already in progress is not duplicated.
 - A click with no effect on a cell is not repeated, and only one automation can be active at a time. "New Game" may receive another click
   if a screen covers the dialog and it reappears, with at most three clicks in total.
 
-The command `MineSolver.exe --verificar result.txt` tests the F8 key, the mouse observation, single-instance execution and game
+The command `MineSolver.exe --verificar result.txt` tests the F8, F2 and F1 keys, the mouse observation, single-instance execution and game
 detection, without opening a window, moving the mouse or clicking. The checks made at each click are not part of that test.
 
 ## Files

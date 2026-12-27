@@ -38,7 +38,11 @@ public sealed class RunStats
 /// <param name="Reaction">Do envio do clique até a casa reagir na tela.</param>
 /// <param name="Guess">Jogada sem garantia (chute do tesouro, quando a opção está marcada).</param>
 /// <param name="Opening">Primeira jogada de um tabuleiro intocado, quando a opção está marcada.</param>
-public sealed record MoveDone(int Row, int Col, Press Press, Proof Proof, TimeSpan Reaction, bool Guess = false, bool Opening = false);
+/// <param name="Aim">Diz se a jogada era comprovada, exploratória ou só provável.</param>
+/// <param name="Chance">Chance de mina estimada para a casa, nas jogadas sem garantia do modo.</param>
+/// <param name="Exact">A chance veio da contagem de todas as configurações, com o total de minas.</param>
+public sealed record MoveDone(int Row, int Col, Press Press, Proof Proof, TimeSpan Reaction, bool Guess = false, bool Opening = false,
+    Aim Aim = Aim.Sure, double? Chance = null, bool Exact = false);
 
 /// <param name="Changed">Casas que mudaram, incluindo as reveladas em cascata.</param>
 /// <param name="Note">Por que o lote parou antes do fim, ou vazio.</param>
@@ -64,6 +68,8 @@ public sealed class AutoPlayer(IGameLink link)
     private VisualBoard? _played;
     /// <summary>Limites desta execução para números que o jogo atualiza com atraso: toques e corações que restam.</summary>
     private int? _taps, _lives;
+    /// <summary>Bandeiras sem garantia postas nesta partida: em Bandeiras o jogo só confere na última.</summary>
+    private int _unsure;
     /// <summary>Estado temporário da partida atual: total de minas e quantidade de baús vistos no começo.</summary>
     private readonly MineTotal _total = new();
     private readonly StartingCount _chests = new();
@@ -79,6 +85,11 @@ public sealed class AutoPlayer(IGameLink link)
     public bool GuessTreasure { get; set; }
     /// <summary>Caça ao Tesouro contra o relógio: chuta assim que o padrão aparece, antes das jogadas garantidas. Já inclui o chute.</summary>
     public bool Race { get; set; }
+    /// <summary>
+    /// Sem jogada garantida útil, permite uma jogada escolhida pela probabilidade ou, na Detonação, o uso de toques que sobram para
+    /// obter informação. Uma por análise. Desligado por padrão.
+    /// </summary>
+    public bool Probabilistic { get; set; }
     /// <summary>Muda o que se faz com as conclusões; o cálculo é o mesmo. Com AutoMode, é o modo reconhecido na tela.</summary>
     public GameMode Mode { get; set; }
     /// <summary>Usa o modo reconhecido na tela. Sem reconhecimento, nenhum clique sai.</summary>
@@ -135,9 +146,12 @@ public sealed class AutoPlayer(IGameLink link)
     public void Forget() { ForgetGame(); _recognised = null; _awaiting = null; }
 
     /// <summary>Partida nova: descarta o estado matemático da anterior e volta a avisar sobre cada número não validado.</summary>
-    private void ForgetGame() { _acknowledged.Clear(); _mines.Clear(); _total.Forget(); _chests.Forget(); (_goal, _done, _played) = (null, 0, null); }
+    private void ForgetGame() { _acknowledged.Clear(); _mines.Clear(); _total.Forget(); _chests.Forget(); (_goal, _done, _played, _unsure) = (null, 0, null, 0); }
 
-    private sealed record Plan(IReadOnlyList<Move> Moves, bool Guess = false, bool Opening = false);
+    private sealed record Plan(IReadOnlyList<Move> Moves, bool Guess = false, bool Opening = false, double? Chance = null, bool Exact = false)
+    {
+        public Aim Aim => Moves is [var m] ? m.Aim : Aim.Sure;
+    }
 
     /// <summary>Uma partida ou, no modo contínuo, uma depois da outra até algo pedir o usuário.</summary>
     public RunResult Run(bool single, CancellationToken ct)
@@ -239,12 +253,15 @@ public sealed class AutoPlayer(IGameLink link)
         var ready = false; // seen já é a leitura feita depois do último lote
         string? pending = null; // clique entregue cujo resultado ainda não foi conferido
         var guesses = new List<string>();
+        var (likely, missed, explored) = (0, 0, 0);
         var last = "";
         RunResult End(StopReason r, string m)
         {
             stats.Elapsed = clock.Elapsed;
             return new(r, (pending is null ? m : $"{m} {Texts.PendingClick(pending)}")
-                + (guesses.Count == 0 ? "" : $" {Texts.Guesses(string.Join(", ", guesses))}"), moves, seen, r is StopReason.UnknownCells or StopReason.BoardUnavailable or StopReason.UnverifiedNumber
+                + (guesses.Count == 0 ? "" : $" {Texts.Guesses(string.Join(", ", guesses))}")
+                + (likely == 0 ? "" : " " + (Mode.MustFlag() ? Texts.LikelyFlags(likely) : Mode.Detonates() ? Texts.LikelyDetonations(likely, missed) : Texts.LikelyOpens(likely, missed)))
+                + (explored == 0 ? "" : " " + Texts.Explored(explored)), moves, seen, r is StopReason.UnknownCells or StopReason.BoardUnavailable or StopReason.UnverifiedNumber
                 or StopReason.UnknownMode or StopReason.UnexpectedResult or StopReason.PossibleEnd or StopReason.Contradiction) { Stats = stats };
         }
         Observation Careful()
@@ -283,7 +300,7 @@ public sealed class AutoPlayer(IGameLink link)
                 {
                     if (analysis.Solution.Status == SolveStatus.Contradiction) return End(StopReason.Contradiction, analysis.Summary);
                     if (Finished(analysis)) return End(StopReason.Won, Texts.Won);
-                    if (Mode.HasObjective() && Left(seen.Reading) == 0) return End(StopReason.Won, Texts.ObjectiveMet);
+                    if (Mode.HasObjective() && Left(seen.Reading) == 0) return End(Unsure ? StopReason.PossibleEnd : StopReason.Won, Unsure ? Texts.FlagsUnchecked(_unsure) : Texts.ObjectiveMet);
                     if (single) return End(StopReason.StepDone, Texts.MoveConfirmed(last, analysis.Summary));
                 }
                 if (Decide(seen, analysis, out var plan) is { } stop) return End(stop.Reason, stop.Message);
@@ -291,7 +308,7 @@ public sealed class AutoPlayer(IGameLink link)
                 if (single || plan.Moves.Count > MaxBatch) plan = plan with { Moves = [.. plan.Moves.Take(single ? 1 : MaxBatch)] };
 
                 // Última barreira, independente da escolha acima: nunca clicar em mina fora da Detonação, nem revelar onde o modo não revela.
-                if (!plan.Moves.All(m => Allowed(seen.Reading, analysis, m.Cell, m.Press, plan))) return End(StopReason.Error, Texts.MoveBlocked);
+                if (!plan.Moves.All(m => Allowed(seen.Reading, analysis, m, plan))) return End(StopReason.Error, Texts.MoveBlocked);
 
                 var basis = seen;
                 var objective = Mode == GameMode.Treasure ? ChestsLeft(basis.Reading, true) : Left(basis.Reading);
@@ -300,6 +317,7 @@ public sealed class AutoPlayer(IGameLink link)
                 var skipped = 0;
                 var note = "";
                 var foreign = false;
+                var shown = Content.Unknown; // o que a última casa clicada mostrou, antes de o jogo desenhar por cima
                 string Name(int i) => Texts.Cell(i / board.Cols + 1, i % board.Cols + 1);
                 var start = clock.Elapsed;
                 foreach (var m in plan.Moves)
@@ -313,7 +331,8 @@ public sealed class AutoPlayer(IGameLink link)
                     if (now[m.Cell].Content == Content.Unknown) { note = Texts.Unreadable(Name(m.Cell)); break; }
                     if (now[m.Cell] != board.Cells[m.Cell]) { skipped++; continue; } // já revelada em cascata
                     last = Name(m.Cell);
-                    Progress?.Invoke(plan.Guess ? Texts.Guessing(last) : m.Press == Press.Right ? Texts.Flagging(last) : Mode.Detonates() ? Texts.Detonating(last) : Texts.Opening(last));
+                    Progress?.Invoke(plan.Guess ? Texts.Guessing(last) : m.Aim == Aim.Explore ? Texts.Exploring(last)
+                        : m.Aim == Aim.Likely ? Texts.PlayingLikely(last, plan.Chance ?? 0, plan.Exact) : m.Press == Press.Right ? Texts.Flagging(last) : Mode.Detonates() ? Texts.Detonating(last) : Texts.Opening(last));
                     var sent = clock.Elapsed;
                     var sentIt = false;
                     for (var tries = 0; tries < 5 && !sentIt; tries++)
@@ -332,9 +351,11 @@ public sealed class AutoPlayer(IGameLink link)
                     now = link.Glance(basis, x => x[m.Cell] != board.Cells[m.Cell] && (final || x[m.Cell].Content != Content.Unknown), ct);
                     if (now[m.Cell] == board.Cells[m.Cell]) { note = Texts.NoReaction(last); break; }
                     pending = null;
+                    shown = now[m.Cell].Content;
                     moves++;
                     if (m.Press == (Mode.MustFlag() ? Press.Right : Press.Left)) { _done++; _taps--; }
-                    Moved?.Invoke(new MoveDone(m.Cell / board.Cols, m.Cell % board.Cols, m.Press, analysis.Solution.Proofs[m.Cell], clock.Elapsed - sent, plan.Guess, plan.Opening));
+                    Moved?.Invoke(new MoveDone(m.Cell / board.Cols, m.Cell % board.Cols, m.Press, analysis.Solution.Proofs[m.Cell], clock.Elapsed - sent, plan.Guess, plan.Opening,
+                        m.Aim, plan.Chance, plan.Exact));
                     // Se ela pode abrir outras, as próximas do lote talvez já não precisem de clique: espera a cascata terminar.
                     if (final) break;
                     if (now[m.Cell].Content == Content.Unknown) { note = Texts.NotReadable(last); break; }
@@ -376,12 +397,29 @@ public sealed class AutoPlayer(IGameLink link)
                         Content.Treasure => Texts.GuessFoundChest, Content.Detonated => Texts.GuessWasMine, Content.Open => Texts.GuessNoChest, _ => Texts.GuessUnread,
                     }}");
                 }
+                if (done.Count > 0 && plan.Aim == Aim.Explore) explored++;
+                if (done.Count > 0 && plan.Aim == Aim.Likely)
+                {
+                    likely++;
+                    var found = after.Reading.Board?.Cells[plan.Moves[0].Cell].Content ?? shown;
+                    if (Mode.MustFlag()) _unsure++;
+                    else if (found == (Mode.Detonates() ? Content.Open : Content.Detonated)) missed++;
+                    if (found == Content.Detonated && !Mode.Detonates())
+                    {
+                        _lives = lives - 1;
+                        _done--; // na dúvida, uma mina não conta como toque; se contar, o quadro do jogo mostra
+                    }
+                    // Um aviso do jogo cobriu o tabuleiro logo depois de um erro: a casa já tinha dito o que aconteceu.
+                    if (bad is { Reason: StopReason.PossibleEnd } && Mode == GameMode.Normal && found == Content.Detonated) bad = (StopReason.Lost, Texts.LostByChance);
+                }
                 Batched?.Invoke(new BatchDone(plan.Moves.Count, done.Count, skipped,
                     after.Reading.Board is { } b2 && b2.Cells.Count == board.Cells.Count ? board.Cells.Zip(b2.Cells).Count(p => p.First != p.Second) : 0,
                     clicked - start, clock.Elapsed - clicked, note));
                 if (bad is { } b)
                 {
-                    if (b.Reason != StopReason.Won && moves > 0 && done.Count > 0) moves--;
+                    // A última bandeira faz o jogo conferir todas. Se alguma não era garantida, só a tela dele diz o resultado.
+                    if (Unsure && objective is { } flags && done.Count >= flags) return End(StopReason.PossibleEnd, Texts.FlagsUnchecked(_unsure));
+                    if (b.Reason is not (StopReason.Won or StopReason.Lost) && moves > 0 && done.Count > 0) moves--;
                     return foreign && b.Reason != StopReason.Won ? End(StopReason.UserInterference, Texts.ChangedWithoutPlaying) : End(b.Reason, b.Message);
                 }
                 if (done.Any(m => after.Reading.Board!.Cells[m.Cell].Content == Content.Treasure) && ChestsLeft(after.Reading, true) == 0)
@@ -455,8 +493,14 @@ public sealed class AutoPlayer(IGameLink link)
     private int? Lives(Reading r)
         => r.Counter is { } counter && r.Side.Plain is [var mines, var lives, ..] && mines == counter && lives is >= 1 and <= 5 ? Math.Min(lives, _lives ?? lives) : null;
 
-    private bool Allowed(Reading reading, Analysis a, int target, Press press, Plan plan)
+    private bool Unsure => Mode.MustFlag() && _unsure > 0;
+
+    /// <summary>Toques que sobram depois de detonar tudo o que falta; null se algum dos dois números não foi lido.</summary>
+    private int? Margin(Reading r) => Mode.Detonates() && _taps is { } taps && Left(r) is { } need ? taps - need : null;
+
+    private bool Allowed(Reading reading, Analysis a, Move move, Plan plan)
     {
+        var (target, press) = (move.Cell, move.Press);
         var cell = a.Board.Cells[target];
         if (cell.IsBlocked || cell.Content != Content.Closed) return false;
         var verdict = a.Solution.Verdicts[target];
@@ -464,6 +508,11 @@ public sealed class AutoPlayer(IGameLink link)
         // tesouro, que nunca pode encerrar a partida.
         if (plan.Opening) return OpenFirst && press == Press.Left && a.Mode.OpensSafeCells() && Untouched(a.Board);
         if (plan.Guess) return (GuessTreasure || Race) && a.Mode == GameMode.Treasure && press == Press.Left && a.Treasure?.Guess == target && Lives(reading) >= 2;
+        // As jogadas da opção probabilística: sempre sozinhas, nunca com a última vida e sem tirar da Detonação os toques de que ela precisa.
+        if (move.Aim == Aim.Explore) return Probabilistic && plan.Moves.Count == 1 && press == Press.Left && verdict == Verdict.Safe && Margin(reading) > 0;
+        if (move.Aim == Aim.Likely)
+            return Probabilistic && plan.Moves.Count == 1 && verdict == Verdict.Undetermined && press == (a.Mode.MustFlag() ? Press.Right : Press.Left)
+                && a.Mode switch { GameMode.Normal or GameMode.Flags => true, GameMode.Detonation => Margin(reading) > 0, _ => Lives(reading) >= 2 };
         return press == Press.Right ? a.Mode.MayFlag() && verdict == Verdict.Mine
             : a.Mode.Detonates() ? verdict == Verdict.Mine
             : a.Mode.OpensSafeCells() && verdict == Verdict.Safe;
@@ -493,7 +542,7 @@ public sealed class AutoPlayer(IGameLink link)
         // Indicadores da lateral: só valem quando lidos; na dúvida, seguem as regras do tabuleiro.
         var side = o.Reading.Side;
         var left = Left(o.Reading);
-        if (Mode.HasObjective() && left == 0) return (StopReason.Won, Texts.ObjectiveAlreadyMet);
+        if (Mode.HasObjective() && left == 0) return Unsure ? (StopReason.PossibleEnd, Texts.FlagsUnchecked(_unsure)) : (StopReason.Won, Texts.ObjectiveAlreadyMet);
         if (Mode.Detonates() && left is { } need && _taps is { } taps && taps < need)
             return (StopReason.OutOfTaps, Texts.OutOfTaps(need, taps));
         if (b.Count(Content.Open) == 0)
@@ -515,7 +564,9 @@ public sealed class AutoPlayer(IGameLink link)
         if (Mode.Detonates())
         {
             plan = new([.. Cells(ActionKind.Detonate).Take(Math.Min(most, _taps ?? int.MaxValue)).Select(i => new Move(i, Press.Left))]);
-            return plan.Moves.Count > 0 ? null : (StopReason.NoGuaranteedMoves, Texts.NothingToDetonate + Incomplete(a));
+            if (plan.Moves.Count > 0) return null;
+            if (a.Suggestions.Any(s => s.Kind == ActionKind.Detonate)) return (StopReason.NoGuaranteedMoves, Texts.MinesUnderQuestion);
+            return Uncertain(o, a, out plan) is { } why ? (StopReason.NoGuaranteedMoves, Texts.NothingToDetonate + why + Incomplete(a)) : null;
         }
         var ignored = Untrusted(o.Reading);
         // O padrão do chute, quando permitido: casa ainda fechada e nenhum número deixado de lado.
@@ -552,17 +603,54 @@ public sealed class AutoPlayer(IGameLink link)
             }
             hint = Texts.GuessNeedsLives;
         }
-        if (Mode.MustFlag())
-            return (StopReason.NoGuaranteedMoves, a.Suggestions.Any(s => s.Kind == ActionKind.PlaceFlag)
-                ? Texts.MinesUnderQuestion
-                : Texts.NothingToFlag + Incomplete(a));
+        // Se ainda há jogada comprovada, só que debaixo de uma marca do usuário, não é hora de arriscar.
+        if (Mode.MustFlag() && a.Suggestions.Any(s => s.Kind == ActionKind.PlaceFlag)) return (StopReason.NoGuaranteedMoves, Texts.MinesUnderQuestion);
+        if (!Mode.MustFlag() && a.Suggestions.Any(s => s.Kind == ActionKind.RemoveFlag)) return (StopReason.NoGuaranteedMoves, Texts.FlagOnSafeOnly);
+        if (!Mode.MustFlag() && a.Opens > 0) return (StopReason.NoGuaranteedMoves, Texts.OpensUnderQuestion);
+        if (Uncertain(o, a, out plan) is not { } reason) return null;
+        hint += reason;
+        if (Mode.MustFlag()) return (StopReason.NoGuaranteedMoves, Texts.NothingToFlag + hint + Incomplete(a));
         return (StopReason.NoGuaranteedMoves,
-            a.Suggestions.Any(s => s.Kind == ActionKind.RemoveFlag) ? Texts.FlagOnSafeOnly
-            : a.Opens > 0 ? Texts.OpensUnderQuestion
-            : a.Treasure is { Candidates.Count: > 0 } hunt ? Texts.TreasureChoose(hunt.Candidates.Count)
+            a.Treasure is { Candidates.Count: > 0 } hunt ? Texts.TreasureChoose(hunt.Candidates.Count)
                 + hint + Incomplete(a)
-            : Texts.NoSafeMove + (ignored.Length > 0 ? Texts.UnusedNumbers(string.Join(", ", ignored)) : "")
+            : Texts.NoSafeMove + hint + (ignored.Length > 0 ? Texts.UnusedNumbers(string.Join(", ", ignored)) : "")
                 + Incomplete(a));
+    }
+
+    /// <summary>
+    /// Sem jogada garantida útil: escolhe UMA jogada pela probabilidade, conforme o objetivo do modo. Na Detonação, os toques que
+    /// sobram servem antes para abrir uma casa comprovadamente segura que possa esclarecer as vizinhas.
+    /// </summary>
+    /// <returns>null se há jogada; senão, por que não.</returns>
+    private string? Uncertain(Observation o, Analysis a, out Plan plan)
+    {
+        plan = new([]);
+        var b = a.Board;
+        var margin = Margin(o.Reading);
+        // Sem toque de sobra só valem as detonações comprovadas: um único erro já impediria cumprir o desafio.
+        if (margin <= 0) return Texts.ProbableNeedsSpareTap;
+        if (!Probabilistic) return margin > 0 ? Texts.AllowProbableTaps(margin.Value) : Texts.AllowProbable;
+        if (Untrusted(o.Reading).Length > 0) return Texts.ProbableNeedsNumbers;
+        if (Mode is GameMode.Classic or GameMode.Taps or GameMode.Treasure && !(Lives(o.Reading) >= 2)) return Texts.ProbableNeedsLives;
+        if (Mode.Detonates() && margin is null) return Texts.ProbableNeedsTaps;
+
+        var problem = a.Problem!;
+        // Em Bandeiras só se vence com todas certas: a próxima é escolhida supondo que as já postas estão.
+        if (Mode.MustFlag()) problem = problem with { ForcedMines = [.. problem.ForcedMines, .. Enumerable.Range(0, b.Cells.Count).Where(i => b.Cells[i].Content == Content.Flag)] };
+        if (Solver.Estimate(problem, a.Solution.Verdicts, b.Count(Content.Detonated)) is not { } odds) return Mode.MustFlag() ? Texts.FlagsConflict : Texts.NoEstimate;
+
+        int[] Closed(Verdict v) => [.. Enumerable.Range(0, b.Cells.Count).Where(i => b.Cells[i] is { IsBlocked: false, Content: Content.Closed } && a.Solution.Verdicts[i] == v)];
+        if (margin > 0 && Choice.MostInformative(b, odds, Closed(Verdict.Safe)) is { } known)
+        {
+            plan = new([new(known, Press.Left, Aim.Explore)]);
+            return null;
+        }
+        var open = Closed(Verdict.Undetermined);
+        var pick = Mode.MustFlag() || Mode.Detonates() ? Choice.Likeliest(b, odds, open) : Choice.Safest(b, odds, open, a.Treasure is { } hunt
+            ? tied => TreasureFinder.Prioritize(b, a.Solution, hunt.Candidates, tied) : null);
+        if (pick is not { } cell) return Texts.NoEstimate;
+        plan = new([new(cell, Mode.MustFlag() ? Press.Right : Press.Left, Aim.Likely)], Chance: odds.Mine[cell], Exact: odds.Exact);
+        return null;
     }
 
     private static string Incomplete(Analysis a) => a.Solution.Status == SolveStatus.Incomplete ? " " + a.Solution.Message : "";

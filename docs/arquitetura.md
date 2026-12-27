@@ -23,6 +23,8 @@ a automação, que conhece a leitura e o motor matemático; o motor não conhece
 As conclusões de uma análise permanecem válidas enquanto somente as próprias jogadas alteram o tabuleiro. Qualquer mudança inesperada
 descarta o restante do lote.
 
+Com as jogadas probabilísticas permitidas e sem jogada garantida útil, o lote dá lugar a uma única jogada, e o ciclo recomeça.
+
 ## Captura
 
 A janela é localizada pela identidade do pacote do jogo na Microsoft Store; títulos de janelas não são consultados. A imagem é obtida por
@@ -68,6 +70,16 @@ de duas leituras iguais. Um contador que atrasasse mais do que esse intervalo ai
 Uma casa só é classificada como segura ou mina se a conclusão valer em todas as configurações. Se os números forem incompatíveis entre
 si, nenhuma conclusão é apresentada. Regiões que excedem o limite de cálculo são informadas como incompletas.
 
+### Probabilidades
+
+`Solver.Estimate` (`Probability.cs`) é separado do motor de garantias e nunca muda as conclusões dele. Só é usado quando as jogadas
+probabilísticas estão permitidas e nenhuma jogada garantida é útil. Com as mesmas regiões independentes, conta em quantas configurações
+cada casa tem mina e combina as regiões com o total de minas e com as casas que não tocam nenhum número.
+
+Sem um total confiável, a densidade de minas é deduzida dos números à vista, e o resultado é uma estimativa. A contagem é limitada a um
+segundo; uma região que passe do limite não recebe jogada, e as demais são estimadas do mesmo modo. Entre chances iguais, tem preferência
+a casa que mais tende a abrir o tabuleiro ou a informar sobre as vizinhas.
+
 ## Modos
 
 O motor é o mesmo em todos os modos; mudam as ações permitidas, definidas em `ModeRules`.
@@ -84,6 +96,17 @@ As regiões sem casas jogáveis, presentes nos desafios, não contêm minas e nu
 a regra de que o baú fica fora da borda e tem todas as vizinhas minadas. Os palpites opcionais desse modo são jogadas separadas e nunca
 fazem parte de um lote.
 
+As jogadas probabilísticas também são separadas e seguem o objetivo de cada modo:
+
+| Modo | Jogada probabilística |
+| --- | --- |
+| Normal | Abre a casa com menor chance de mina |
+| Clássico, Toques e Caça ao Tesouro | O mesmo, somente com duas vidas ou mais lidas |
+| Bandeiras | Marca a mina mais provável, considerando certas as bandeiras já postas |
+| Detonação | Enquanto os toques superam as minas a detonar, abre uma casa comprovadamente segura que informe sobre vizinhas indefinidas; sem isso, detona a mina mais provável. Sem toque excedente, só as comprovadas |
+
+As opções do aplicativo são independentes do modo reconhecido, que continua determinando quais ações são válidas.
+
 ## Proteções da execução
 
 - `Clicker` é o único componente que envia cliques. Antes de cada um, confere a identidade, a posição, o tamanho, a escala e o foco da
@@ -93,11 +116,14 @@ fazem parte de um lote.
   pode ser descartado, se as condições mudarem no instante do envio. Um clique só é considerado entregue quando o botão foi
   pressionado no ponto e solto. Sem essa confirmação, a execução para, e o botão é liberado se ainda constar
   como pressionado e o usuário não tiver pressionado nenhum botão nesse meio-tempo.
-- A tecla F8 é registrada globalmente, em linha de execução própria. Se o registro falhar, a automação não é iniciada.
+- F8 e F2 são registradas globalmente durante a execução (`HotKeys`), em linha de execução própria. Se a F8 não puder ser registrada, a
+  automação não é iniciada; a F2 é uma tecla adicional.
+- F1 só fica registrada enquanto a janela do jogo está em primeiro plano. `StartKey` decide se ela inicia, continua ou não faz nada; manter
+  a tecla pressionada não a repete, e uma execução em andamento não é duplicada.
 - Um clique sem efeito em uma casa não é repetido, e apenas uma automação pode estar ativa por vez. "Novo Jogo" pode receber
   outro clique se uma tela cobrir o diálogo e ele reaparecer, com no máximo três cliques no total.
 
-O comando `MineSolver.exe --verificar resultado.txt` testa a tecla F8, a observação do mouse, a execução única e a detecção do jogo,
+O comando `MineSolver.exe --verificar resultado.txt` testa as teclas F8, F2 e F1, a observação do mouse, a execução única e a detecção do jogo,
 sem abrir janela, mover o mouse ou clicar. As conferências feitas a cada clique não fazem parte desse teste.
 
 ## Arquivos

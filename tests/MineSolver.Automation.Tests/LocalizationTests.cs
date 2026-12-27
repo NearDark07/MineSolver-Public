@@ -18,6 +18,6 @@ public sealed class LocalizationTests : IDisposable
     {
         Texts.Language = Language.English;
         var stopped = new RunResult(StopReason.User, $"{Texts.InterruptedByUser} {Texts.PendingClick("R1 C2")}", 0, null, false);
-        Assert.Equal($"Interrupted by the F8 key. {Texts.PendingClick("R1 C2")}", stopped.WithSource(Texts.StoppedByF8).Message);
+        Assert.Equal($"Interrupted by the F8 key. {Texts.PendingClick("R1 C2")}", stopped.WithSource(Texts.StoppedByKey("F8")).Message);
     }
 }

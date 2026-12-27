@@ -152,7 +152,7 @@ internal sealed class FakeGame : IGameLink
             if (Mines[i])
             {
                 // Desafios com corações: a mina explode, custa uma vida e a partida só acaba sem nenhuma.
-                if (Lives is null) { Lost = true; return; }
+                if (Lives is null) { Lost = true; if (RedMines) State[i] = Content.Detonated; return; }
                 State[i] = Content.Detonated;
                 Lost = --Lives == 0;
                 return;
@@ -160,6 +160,12 @@ internal sealed class FakeGame : IGameLink
             if (Number(i) == 0) foreach (var j in Solver.Neighbors(Rows, Cols, i)) q.Push(j);
         }
     }
+
+    /// <summary>Quando o jogo cobre o tabuleiro com um aviso depois da jogada, como ao faltarem toques.</summary>
+    public Func<FakeGame, bool>? Dialog;
+
+    /// <summary>Partida comum: a mina que perdeu o jogo aparece em vermelho, como no jogo real.</summary>
+    public bool RedMines;
 
     /// <summary>Cascata animada: cada leitura leve mostra só mais algumas casas abertas.</summary>
     public bool SlowCascade;
@@ -221,7 +227,11 @@ internal sealed class FakeGame : IGameLink
                 if (!Mines[i]) Open(i);
                 else { State[i] = Content.Detonated; Objective--; AfterDetonation(); }
             }
-            else if (press == Press.Right && State[i] == Content.Closed && Mines[i] && Objective is not null) { State[i] = Content.Flag; Objective--;
+            else if (press == Press.Right && State[i] == Content.Closed && Objective is not null)
+            {
+                // Bandeiras: o erro só aparece quando a última é colocada.
+                State[i] = Content.Flag;
+                if (--Objective == 0) Lost = Enumerable.Range(0, Mines.Length).Any(k => State[k] == Content.Flag && !Mines[k]);
             }
             else if (press == Press.Left) { Open(i); if (CountTaps) Objective--; }
             else State[i] = State[i] switch { Content.Closed => Content.Flag, Content.Flag => Content.Question, Content.Question => Content.Closed, var s => s };
@@ -255,6 +265,6 @@ internal sealed class FakeGame : IGameLink
         var late = _before;
         _before = Mines.Count(m => m) - State.Count(s => s == Content.Flag);
         _shownCounter = late;
-        return HideAfterClick ? new Observation(new Reading(null, null, [], null, "", "Tabuleiro não encontrado.", [], default)) : Snapshot();
+        return HideAfterClick || Dialog?.Invoke(this) == true ? new Observation(new Reading(null, null, [], null, "", "Tabuleiro não encontrado.", [], default)) : Snapshot();
     }
 }

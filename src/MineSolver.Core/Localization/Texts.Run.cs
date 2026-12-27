@@ -6,7 +6,7 @@ public static partial class Texts
     public static string InterruptedByUser => T("Interrompido pelo usuário.", "Interrupted by the user.");
     public static string PausedByUser => T("Pausado pelo usuário.", "Paused by the user.");
     public static string EndedByUser => T("Automação encerrada pelo usuário.", "Automation ended by the user.");
-    public static string StoppedByF8 => T("Interrompido pela tecla F8.", "Interrupted by the F8 key.");
+    public static string StoppedByKey(string key) => T($"Interrompido pela tecla {key}.", $"Interrupted by the {key} key.");
     public static string AppClosed => T("Aplicativo fechado.", "Application closed.");
     public static string Interrupted => T("interrompido", "interrupted");
     public static string AlreadyRunning => T("A automação já está em andamento.", "Automation is already running.");
@@ -71,10 +71,28 @@ public static partial class Texts
     public static string OutOfTaps(int need, int taps) => T($"Faltam {need} minas e restam {taps} toques: não há mais como cumprir o desafio.", $"{need} mines left and {taps} taps remaining: the challenge can no longer be completed.");
     public static string ClosedBoard(bool optionOn) => T("Tabuleiro fechado. Abra a primeira casa no jogo e continue" + (optionOn ? "." : ", ou marque “Fazer a primeira jogada”."),
         "The board is untouched. Open the first cell in the game and continue" + (optionOn ? "." : ", or check “Make the first move”."));
-    public static string NothingToDetonate => T("Nenhuma mina comprovada para detonar. O MineSolver não adivinha.", "No proven mine to detonate. MineSolver does not guess.");
-    public static string NothingToFlag => T("Nenhuma mina comprovada para marcar. O MineSolver não adivinha.", "No proven mine to flag. MineSolver does not guess.");
+    public static string NothingToDetonate => T("Nenhuma mina comprovada para detonar.", "No proven mine to detonate.");
+    public static string NothingToFlag => T("Nenhuma mina comprovada para marcar.", "No proven mine to flag.");
     public static string GuessNeedsLives => T(" O padrão indica um chute, mas sem 2 vidas lidas ele não é feito: a partida poderia acabar.",
         " The pattern suggests a guess, but it is not made unless 2 lives are read: the game could end.");
+    public static string AllowProbable => T(" Para arriscar pela probabilidade, marque “Permitir jogadas probabilísticas”.", " To risk moves by probability, check “Allow probabilistic moves”.");
+    public static string AllowProbableTaps(int spare) => T($" Sobram {spare} toques além dos necessários: para usá-los em busca de informação, marque “Permitir jogadas probabilísticas”.",
+        $" There are {spare} taps to spare: to use them to gain information, check “Allow probabilistic moves”.");
+    public static string ProbableNeedsLives => T(" Uma jogada probabilística exige 2 vidas lidas na tela: a última nunca é arriscada.", " A probabilistic move requires 2 lives read on screen: the last one is never risked.");
+    public static string ProbableNeedsTaps => T(" Sem ler os toques e as minas que faltam, nenhuma jogada probabilística é feita.", " Without reading the taps and the mines left, no probabilistic move is made.");
+    public static string ProbableNeedsSpareTap => T(" Não há toque excedente: só minas comprovadas são detonadas.", " There is no spare tap: only proven mines are detonated.");
+    public static string ProbableNeedsNumbers => T(" Há número não confirmado no tabuleiro; sem ele, as probabilidades não seriam confiáveis.", " There is an unconfirmed number on the board; without it, the probabilities would not be reliable.");
+    public static string NoEstimate => T(" Não foi possível estimar as probabilidades dentro do limite de cálculo.", " The probabilities could not be estimated within the calculation limit.");
+    public static string FlagsConflict => T(" As bandeiras já postas não combinam com os números: alguma está errada.", " The flags already placed do not match the numbers: at least one is wrong.");
+    public static string Chance(double chance, bool exact) => T($"{(exact ? "" : "cerca de ")}{chance:P0} de mina", $"{(exact ? "" : "about ")}{chance:P0} mine chance");
+    public static string PlayingLikely(string cell, double chance, bool exact) => T($"Jogada probabilística em {cell} ({Chance(chance, exact)})…", $"Probabilistic move at {cell} ({Chance(chance, exact)})…");
+    public static string Exploring(string cell) => T($"Usando um toque que sobra em {cell}, casa segura…", $"Using a spare tap on {cell}, a safe cell…");
+    public static string LikelyOpens(int n, int mines) => T($"Jogadas probabilísticas: {n}, das quais {mines} em mina.", $"Probabilistic moves: {n}, of which {mines} hit a mine.");
+    public static string LikelyDetonations(int n, int safe) => T($"Detonações probabilísticas: {n}, das quais {safe} sem mina.", $"Probabilistic detonations: {n}, of which {safe} had no mine.");
+    public static string LikelyFlags(int n) => T($"Bandeiras probabilísticas, sem garantia: {n}.", $"Probabilistic flags, not guaranteed: {n}.");
+    public static string Explored(int n) => T($"Toques excedentes usados para obter informação: {n}.", $"Spare taps used to gain information: {n}.");
+    public static string FlagsUnchecked(int n) => T($"Todas as bandeiras foram colocadas, {n} delas sem garantia. Confira no jogo se o desafio foi concluído.", $"All flags were placed, {n} of them not guaranteed. Check in the game whether the challenge was completed.");
+    public static string LostByChance => T("A jogada probabilística abriu uma mina: a partida foi perdida.", "The probabilistic move opened a mine: the game was lost.");
     public static string MinesUnderQuestion => T("As minas comprovadas restantes estão em casas com “?”. Marque-as no jogo ou retire a marca.",
         "The remaining proven mines are on cells marked “?”. Flag them in the game or remove the mark.");
     public static string FlagOnSafeOnly => T("Não há outra jogada garantida. Há bandeira em casa segura; se quiser, remova-a no jogo e continue.",

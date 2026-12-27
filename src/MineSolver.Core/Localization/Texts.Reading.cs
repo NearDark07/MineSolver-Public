@@ -11,9 +11,9 @@ public static partial class Texts
     public static string MinesToDetonate(int n) => T(Count(n, "mina comprovada para detonar", "minas comprovadas para detonar"), Count(n, "proven mine to detonate", "proven mines to detonate")) + ".";
     public static string SafeMoves(int n) => T(Count(n, "jogada garantida", "jogadas garantidas"), Count(n, "guaranteed move", "guaranteed moves")) + ".";
     public static string FlagOnSafeCell => T("Há bandeira em casa comprovadamente segura.", "There is a flag on a cell proven safe.");
-    public static string NoSafeMove => T("Nenhuma jogada garantida. O MineSolver não adivinha.", "No guaranteed move. MineSolver does not guess.");
+    public static string NoSafeMove => T("Nenhuma jogada garantida.", "No guaranteed move.");
     public static string TreasureProven(string cells) => T($"Tesouro comprovado em {cells}. ", $"Treasure proven at {cells}. ");
-    public static string CandidatesNoneProven(int n) => T($"{n} casas candidatas ao tesouro e nenhuma comprovada. O MineSolver não adivinha.", $"{n} candidate treasure cells, none proven. MineSolver does not guess.");
+    public static string CandidatesNoneProven(int n) => T($"{n} casas candidatas ao tesouro e nenhuma comprovada.", $"{n} candidate treasure cells, none proven.");
 
     public static string SolverLimit(int incomplete, int regions) => T($"Limite de cálculo atingido em {incomplete} de {regions} regiões. Só as deduções comprovadas foram mantidas.",
         $"Calculation limit reached in {incomplete} of {regions} regions. Only proven deductions were kept.");

@@ -27,8 +27,9 @@ internal static class SelfCheck
             return error;
         }
 
-        Check("F8 global", () => { using var k = new StopKey(() => { }); return (OnOtherThread(() => new StopKey(() => { }).Dispose()) is not null, "registrada; segundo registro recusado"); });
-        Check("F8 liberada depois", () => { new StopKey(() => { }).Dispose(); return (true, "registrada de novo"); });
+        Check("F8 global", () => { using var k = new StopKey(_ => { }); return (OnOtherThread(() => new StopKey(_ => { }).Dispose()) is not null, $"registrada; segundo registro recusado; F2 {(k.HasF2 ? "registrada" : "em uso por outro programa")}"); });
+        Check("F8 liberada depois", () => { new StopKey(_ => { }).Dispose(); return (true, "registrada de novo"); });
+        Check("F1 só com o jogo na frente", () => { using var k = new GameKey(() => { }); return (true, GameKey.GameInFront ? "jogo na frente: registrada" : "outra janela na frente: não registrada"); });
         Check("proteção do mouse", () => { using var g = new MouseGuard(0); return (g.OwnMoves == 0, "ativada e removida"); });
         Check("execução única", () => { using var a = new SingleRun(); var e = OnOtherThread(() => new SingleRun().Dispose()); return (e is not null, e ?? "a segunda foi aceita"); });
         Check("execução única liberada", () => { var e = OnOtherThread(() => new SingleRun().Dispose()); return (e is null, e ?? "livre"); });

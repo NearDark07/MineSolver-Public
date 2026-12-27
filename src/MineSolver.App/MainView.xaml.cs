@@ -45,7 +45,7 @@ public partial class MainView : UserControl
         _session.Player.Progress += m => Dispatcher.BeginInvoke(() => { if (_session.Running) StatusText.Text = m; });
         _session.Player.Moved += m =>
         {
-            Records.Log($"jogada {(m.Guess ? "CHUTE" : m.Opening ? "PRIMEIRA" : m.Press == Press.Right ? "bandeira" : _session.Player.Mode.Detonates() ? "detonar" : "abrir")} L{m.Row + 1} C{m.Col + 1}; prova={m.Proof}; reação em {m.Reaction.TotalMilliseconds:F0} ms");
+            Records.Log($"jogada {(m.Guess ? "CHUTE" : m.Aim == Aim.Explore ? "EXPLORAR" : m.Aim == Aim.Likely ? $"PROVÁVEL ({(m.Exact ? "" : "~")}{m.Chance:P1} de mina)" : m.Opening ? "PRIMEIRA" : m.Press == Press.Right ? "bandeira" : _session.Player.Mode.Detonates() ? "detonar" : "abrir")} L{m.Row + 1} C{m.Col + 1}; prova={m.Proof}; reação em {m.Reaction.TotalMilliseconds:F0} ms");
         };
         _session.Player.Batched += b => Records.Log($"lote: {b.Clicked} de {b.Planned} ações, {b.Skipped} já reveladas; {b.Changed} casas alteradas; cliques {b.Clicking.TotalMilliseconds:F0} ms; conferência {b.Settling.TotalMilliseconds:F0} ms{(b.Note == "" ? "" : $"; interrompido: {b.Note}")}");
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F5 && BothButton.IsEnabled) { e.Handled = true; OnBoth(this, e); } };
@@ -88,10 +88,11 @@ public partial class MainView : UserControl
         (StartButton.Content, StepButton.Content, PauseButton.Content, ContinueButton.Content, EndButton.Content) = (Texts.Start, Texts.Step, Texts.Pause, Texts.Continue, Texts.End);
         (FirstBox.Content, FirstBox.ToolTip) = (Texts.FirstMove, Texts.FirstMoveHint);
         (ContinuousBox.Content, ContinuousBox.ToolTip) = (Texts.Continuous, Texts.ContinuousHint);
-        FlagsBox.Content = Texts.PlaceFlags;
+        (FlagsBox.Content, FlagsBox.ToolTip) = (Texts.PlaceFlags, Texts.PlaceFlagsHint);
+        (ProbableBox.Content, ProbableBox.ToolTip) = (Texts.AllowProbableMoves, Texts.AllowProbableMovesHint);
         (GuessBox.Content, GuessBox.ToolTip) = (Texts.GuessTreasure, Texts.GuessTreasureHint);
         (RaceBox.Content, RaceBox.ToolTip) = (Texts.Race, Texts.RaceHint);
-        F8Text.Text = Texts.F8Stops;
+        (F8Text.Text, F8Text.ToolTip) = (Texts.Keys, Texts.KeysHint);
         AutoState.Text = _state();
         if (ConfirmButton.Tag is int[] doubt) ConfirmButton.Content = Texts.IConfirmed(doubt);
         Diagnostics.Header = Texts.Diagnostics;
@@ -217,12 +218,8 @@ public partial class MainView : UserControl
     {
         var run = _session.Running;
         var free = !_busy && !run;
-        foreach (var b in new Control[] { ArrangeButton, BothButton, DetectButton, CaptureButton, OpenButton, StepButton, FirstBox, ContinuousBox, ConfirmButton, ModeBox, LanguageBox }) b.IsEnabled = free;
-        // A opção de marcar só vale onde o modo a deixa ao usuário. Em Automático, antes de reconhecer, todas ficam à mão.
-        var shown = Manual ?? _shown;
-        FlagsBox.IsEnabled = free && (shown is not { } f || f.MayFlag() && !f.MustFlag());
-        GuessBox.IsEnabled = RaceBox.IsEnabled = free;
-        GuessBox.Visibility = RaceBox.Visibility = (shown ?? GameMode.Treasure) == GameMode.Treasure ? Visibility.Visible : Visibility.Collapsed;
+        // As opções são preferências do usuário e ficam sempre à mão; o que cada modo aproveita delas é decidido em AutoPlayer.
+        foreach (var b in new Control[] { ArrangeButton, BothButton, DetectButton, CaptureButton, OpenButton, StepButton, FirstBox, ContinuousBox, FlagsBox, ProbableBox, GuessBox, RaceBox, ConfirmButton, ModeBox, LanguageBox }) b.IsEnabled = free;
         AnalyzeButton.IsEnabled = SaveButton.IsEnabled = free && _shot is not null;
         StartButton.IsEnabled = free && !_paused;
         ContinueButton.IsEnabled = free && _paused;
@@ -273,11 +270,24 @@ public partial class MainView : UserControl
             GameMode.Treasure => Texts.HintTreasure,
             _ => Texts.HintAutomatic,
         };
+        if (_shown is not null && ProbableBox.IsChecked == true) what = Texts.HintProbable;
         ModeHint.Text = Manual is null && _shown is { } m ? Texts.Recognised(m.Label(), what) : what;
         Buttons();
     }
 
     private void OnContinuous(object s, RoutedEventArgs e) => _session.Player.Continuous = ContinuousBox.IsChecked == true;
+
+    private void OnProbable(object s, RoutedEventArgs e) => Hint(null);
+
+    /// <summary>F1 com o jogo na frente: o mesmo que clicar em Iniciar ou em Continuar. Chamado de outra thread.</summary>
+    internal void StartFromGame() => Dispatcher.BeginInvoke(async () =>
+    {
+        var action = StartKey.Decide(GameKey.GameInFront, _busy || _session.Running, _paused);
+        Records.Log($"F1: {action}");
+        if (action == StartAction.Ignore) return;
+        if (action == StartAction.Start) _session.Player.Forget();
+        await Automate(false);
+    });
 
     internal void SelectMode(GameMode mode) => ModeBox.SelectedIndex = (int)mode + 1;
 
@@ -318,13 +328,14 @@ public partial class MainView : UserControl
         _session.Player.OpenFirst = FirstBox.IsChecked == true;
         _session.Player.Continuous = ContinuousBox.IsChecked == true;
         _session.Player.PlaceFlags = FlagsBox.IsChecked == true;
+        _session.Player.Probabilistic = ProbableBox.IsChecked == true;
         _session.Player.GuessTreasure = GuessBox.IsChecked == true;
         _session.Player.Race = RaceBox.IsChecked == true;
         ConfirmButton.Visibility = AutoText.Visibility = Visibility.Collapsed;
         ConfirmButton.Tag = null;
         State(single ? () => Texts.RunningOne : () => Texts.Running);
         Records.Log($"{(single ? "início: uma jogada" : "início: automático")}; modo {Manual?.Label() ?? "Automático"}; primeira jogada={_session.Player.OpenFirst}; "
-            + $"contínuo={_session.Player.Continuous}; bandeiras={_session.Player.PlaceFlags}; chute={_session.Player.GuessTreasure}; relógio={_session.Player.Race}");
+            + $"contínuo={_session.Player.Continuous}; bandeiras={_session.Player.PlaceFlags}; probabilísticas={_session.Player.Probabilistic}; chute={_session.Player.GuessTreasure}; relógio={_session.Player.Race}");
         var run = _session.RunAsync(single, OwnHandle);
         Buttons();
         var r = await run;
@@ -362,10 +373,10 @@ public partial class MainView : UserControl
         }
         var made = r.Moves == 0 ? "" : " " + Texts.MovesMade(r.Moves);
         if (_ending) { Finish(() => Texts.Idle, $"{Texts.EndedSummary}{made}{(r.Reason == StopReason.ClickUncertain ? " " + r.Message : "")}"); return; }
-        _paused = r.Reason != StopReason.Won && (!single || _paused); // "Continuar" retoma só o modo automático; uma jogada avulsa não desfaz a pausa
+        _paused = r.Reason is not (StopReason.Won or StopReason.Lost) && (!single || _paused); // "Continuar" retoma só o modo automático; uma jogada avulsa não desfaz a pausa
         State(r.Reason switch
         {
-            StopReason.Won => () => Texts.GameWon, StopReason.StepDone => () => Texts.StepConfirmed, StopReason.UnknownMode => () => Texts.ChooseMode,
+            StopReason.Won => () => Texts.GameWon, StopReason.Lost => () => Texts.GameLost, StopReason.StepDone => () => Texts.StepConfirmed, StopReason.UnknownMode => () => Texts.ChooseMode,
             _ => single ? () => Texts.StepNotFinished : () => Texts.Paused,
         });
         AutoText.Text = r.Message + made + (kept is null ? "" : " " + (kept.Saved ? Texts.CaptureKept : Texts.CaptureNotKept));

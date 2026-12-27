@@ -20,15 +20,22 @@ public static partial class Texts
     public static string ContinuousHint => T("Depois de vencer uma partida comum, clica em “Novo Jogo” e segue. Desafios diários não são repetidos.", "After winning a normal game, clicks “New Game” and carries on. Daily challenges are not replayed.");
     public static string PlaceFlags => T("Marcar minas com bandeira", "Flag mines");
     public static string GuessTreasure => T("Chutar o tesouro (pode perder vida)", "Guess the treasure (may cost a life)");
-    public static string GuessTreasureHint => T("Sem jogada garantida, abre a candidata com 3 minas comprovadas em linha mais uma na quina. Só com 2 vidas ou mais.", "With no guaranteed move, opens the candidate with 3 proven mines in a line plus one at the corner. Only with 2 lives or more.");
+    public static string GuessTreasureHint => T("Sem jogada garantida, abre a candidata com 3 minas comprovadas em linha mais uma na quina. Só na Caça ao Tesouro, com 2 vidas ou mais.", "With no guaranteed move, opens the candidate with 3 proven mines in a line plus one at the corner. Only in Treasure Hunt, with 2 lives or more.");
     public static string Race => T("Contra o relógio (chuta assim que identificar)", "Against the clock (guess as soon as identified)");
-    public static string RaceHint => T("Abre a candidata no padrão do tesouro assim que ela aparece, antes das jogadas garantidas. Inclui o chute, mesmo com a outra caixa desmarcada. Só com 2 vidas ou mais.", "Opens the candidate matching the treasure pattern as soon as it appears, before the guaranteed moves. Includes guessing, even with the other box unchecked. Only with 2 lives or more.");
-    public static string F8Stops => T("F8 interrompe", "F8 stops");
+    public static string RaceHint => T("Abre a candidata no padrão do tesouro assim que ela aparece, antes das jogadas garantidas. Inclui o chute, mesmo com a outra caixa desmarcada. Só na Caça ao Tesouro, com 2 vidas ou mais.", "Opens the candidate matching the treasure pattern as soon as it appears, before the guaranteed moves. Includes guessing, even with the other box unchecked. Only in Treasure Hunt, with 2 lives or more.");
+    public static string PlaceFlagsHint => T("Vale nos modos Normal e Clássico. Em Bandeiras a marcação é o próprio objetivo; nos demais modos, esta opção não tem efeito.", "Applies to the Normal and Classic modes. In Flags, flagging is the goal itself; in the other modes, this option has no effect.");
+    public static string AllowProbableMoves => T("Permitir jogadas probabilísticas", "Allow probabilistic moves");
+    public static string AllowProbableMovesHint => T("Sem jogada garantida, faz a mais favorável pela probabilidade, uma por vez. Pode causar erros e derrotas. Nos desafios com corações, nunca arrisca a última vida; na Detonação, só age com toques de sobra e usa-os antes para obter informação.",
+        "With no guaranteed move, makes the most favorable one by probability, one at a time. It can cause mistakes and defeats. In challenges with hearts, it never risks the last life; in Detonation, it only acts with spare taps, using them first to gain information.");
+    public static string Keys => T("F1 inicia · F2/F8 interrompem", "F1 starts · F2/F8 stop");
+    public static string KeysHint => T("F1: inicia ou continua, com o Microsoft Minesweeper em primeiro plano.\nF2 ou F8: interrompe na hora, em qualquer janela.\nF5: captura e analisa, com o MineSolver em primeiro plano.",
+        "F1: starts or continues, with Microsoft Minesweeper in front.\nF2 or F8: stops immediately, from any window.\nF5: captures and analyzes, with MineSolver in front.");
 
     public static string Idle => T("Automação parada", "Automation stopped");
     public static string Running => T("Automação em andamento…", "Automation running…");
     public static string RunningOne => T("Executando uma jogada…", "Making one move…");
     public static string GameWon => T("Partida concluída", "Game completed");
+    public static string GameLost => T("Partida perdida", "Game lost");
     public static string StepConfirmed => T("Jogada confirmada", "Move confirmed");
     public static string ChooseMode => T("Escolha o modo", "Select the mode");
     public static string StepNotFinished => T("Jogada não concluída", "Move not completed");
@@ -59,6 +66,7 @@ public static partial class Texts
     public static string HintDetonation => T("Clica de propósito só em minas comprovadas.", "Deliberately clicks proven mines only.");
     public static string HintTaps => T("Abre só casas seguras; nunca marca bandeiras.", "Opens safe cells only; never places flags.");
     public static string HintTreasure => T("Abre casas seguras; o tesouro, só quando comprovado.", "Opens safe cells; the treasure only when proven.");
+    public static string HintProbable => T("Garantidas primeiro; sem elas, arrisca pela probabilidade.", "Guaranteed moves first; without them, risks the most probable one.");
     public static string HintAutomatic => T("O modo é reconhecido na tela antes de jogar.", "The mode is recognized on screen before playing.");
     public static string Recognised(string mode, string hint) => T($"Reconhecido: {mode}. {hint}", $"Recognized: {mode}. {hint}");
 

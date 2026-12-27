@@ -194,6 +194,7 @@
             <CheckBox x:Name="FirstBox" Margin="0,0,14,4" />
             <CheckBox x:Name="ContinuousBox" Margin="0,0,14,4" Click="OnContinuous" />
             <CheckBox x:Name="FlagsBox" Margin="0,0,14,4" />
+            <CheckBox x:Name="ProbableBox" Margin="0,0,14,4" Click="OnProbable" />
             <CheckBox x:Name="GuessBox" Margin="0,0,14,4" />
             <CheckBox x:Name="RaceBox" Margin="0,0,14,4" />
           </WrapPanel>

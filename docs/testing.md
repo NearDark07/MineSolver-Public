@@ -10,9 +10,9 @@ The tests do not interact with the desktop and do not need the game installed.
 
 | Project | What it checks |
 | --- | --- |
-| `MineSolver.Core.Tests` | Texts in both languages; solver compared with brute force on random boards, known cases, mode rules, Treasure Hunt, non-playable regions and continuity of the mine total between readings |
+| `MineSolver.Core.Tests` | Texts in both languages; solver compared with brute force on random boards, known cases, probabilities compared with exhaustive counting, mode rules, Treasure Hunt, non-playable regions and continuity of the mine total between readings |
 | `MineSolver.Vision.Tests` | Reading of synthetic screens in several sizes and scales: cells, counters, modes, victory dialog, obstructions and refusals |
-| `MineSolver.Automation.Tests` | Execution in a simulated game: batches, stops, game changes, challenge objectives, continuous mode and optional guesses. Also capture freshness, with simulated frames, click delivery rules and writing and retention of files |
+| `MineSolver.Automation.Tests` | Execution in a simulated game: batches, stops, game changes, challenge objectives, continuous mode, optional guesses, probabilistic moves with limits of lives and taps, and the start key decision. Also capture freshness, with simulated frames, click delivery rules and writing and retention of files |
 
 ## Synthetic images
 

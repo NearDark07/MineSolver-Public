@@ -4,6 +4,17 @@
 
 The project follows semantic versioning (major.minor.patch).
 
+## 1.2.0
+
+- New option "Allow probabilistic moves", off by default. With no useful guaranteed move, the application makes the most favorable one for
+  the goal of the mode, one at a time, and analyzes the board again. It may cause mistakes and losses. With it off, nothing changes.
+- In Classic, Taps and Treasure Hunt a probabilistic move requires two or more lives; the last one is never risked.
+- In Detonation, with the option on, spare taps open proven safe cells that may reveal something new.
+  With no spare tap, only proven mines are detonated.
+- Every option is always available; those that do not apply to the current mode have no effect.
+- Shortcuts: F1 starts or continues while the game is in the foreground, and F2 stops the run, like F8.
+- The engine of guaranteed moves, the reading, the capture and the rules of the modes did not change.
+
 ## 1.1.0
 
 - Interface in English and Brazilian Portuguese, with a selector next to the theme. The initial language follows Windows, with English

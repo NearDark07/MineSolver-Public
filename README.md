@@ -7,7 +7,7 @@ exact logic and, when asked, makes the moves.
 
 It was developed specifically for that game and its classic theme. Other Minesweeper versions were not tested.
 
-Current version: **1.1.0** ([changelog](CHANGELOG.md))
+Current version: **1.2.0** ([changelog](CHANGELOG.md))
 
 ![MineSolver interface with a demonstration board](docs/imagens/interface.png)
 
@@ -23,8 +23,10 @@ Current version: **1.1.0** ([changelog](CHANGELOG.md))
   clicking.
 - **Optional first move:** on an untouched board, it can open the first cell.
 - **Optional continuous mode:** after winning a Normal game, it selects "New Game" and carries on.
-- **F8 to stop:** the key is global and works even without focus on the application; a click already in progress may finish. A click of
-  yours in the game window, or switching windows, also stops the run.
+- **Optional probabilistic moves:** with no useful guaranteed move, it can make the most favorable one, by calculated chances. Off by
+  default; it may cause mistakes and losses.
+- **Shortcuts:** F1 starts or continues while the game is in the foreground; F2 and F8 stop the run even without focus on the
+  application. A click already in progress may finish. A click of yours in the game window, or switching windows, also stops the run.
 - **Light and dark themes.**
 - **English and Brazilian Portuguese interface:** the initial language follows Windows, with English for other languages, and can be
   changed in the selector next to the theme. The choice is independent of the game's language.
@@ -45,11 +47,11 @@ internet.
 1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) if you do not have it yet: in the
    **.NET Desktop Runtime** section, choose **x64**. Without it the application does not open, and Windows shows a notice with the
    download address.
-2. Download `MineSolver-v1.1.0-win-x64.zip` from the repository's releases page.
+2. Download `MineSolver-v1.2.0-win-x64.zip` from the repository's releases page.
 3. If you wish, compare the SHA-256 of the file with the value published in `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash MineSolver-v1.1.0-win-x64.zip
+   Get-FileHash MineSolver-v1.2.0-win-x64.zip
    ```
 
 4. Extract the contents to a folder your user can write to and run `MineSolver.exe`.
@@ -63,7 +65,17 @@ folder: it installs nothing outside it. .NET can be removed in Windows settings 
 2. In MineSolver, select **Arrange windows** to place the game on the left and the application on the right.
 3. Select **Capture and analyze (F5)** to see the conclusions. No click is made in the game.
 4. Select **Start automatic** to play the game, or **Make one move** to advance one move at a time.
-5. Use **Pause**, **Continue** and **End** to control the run, or press **F8** to stop it.
+5. Use **Pause**, **Continue** and **End** to control the run, or press **F2** or **F8** to stop it.
+
+### Shortcuts
+
+| Key | Behavior |
+| --- | --- |
+| F1 | Starts or continues, only while Microsoft Minesweeper is in the foreground. In other programs F1 keeps its usual function. |
+| F2 and F8 | Stop the run, whatever window has focus. |
+| F5 | Captures and analyzes, with MineSolver in focus. |
+
+The shortcuts are fixed. If F8 is not available, automation does not start; if another program uses F2, only F8 remains.
 
 ### Options
 
@@ -72,12 +84,28 @@ folder: it installs nothing outside it. .NET can be removed in Windows settings 
 | Mode | Automatic, by default, or a fixed mode. If recognition is inconclusive, the application waits for a manual choice. |
 | Make the first move | Opens any cell when the board is completely closed. In Treasure Hunt that cell may cost a life and is only opened with two or more. |
 | Continuous mode | Starts a new Normal game after each win. |
+| Allow probabilistic moves | With no useful guaranteed move, makes the most favorable one, one at a time. **It may cause mistakes and losses.** |
 | Flag mines | Flags the proven mines in the modes where flagging is optional. |
 | Guess the treasure | Treasure Hunt: with no guaranteed move, opens the cell that matches the chest pattern. |
 | Against the clock | Treasure Hunt: makes the same guess as soon as the pattern appears. |
 
-All of them start unchecked. The last two are the only ones that open cells by **guessing** during a game; they may cost a life and only
-act when two or more lives remain.
+All of them start unchecked and are always available; those that do not apply to the current mode have no effect. The two treasure
+options open cells by **guessing**; they may cost a life and only act when two or more lives remain.
+
+### Probabilistic moves
+
+Guaranteed moves always come first. Without them, the application calculates the chance of a mine in each cell, makes a single move,
+then captures and analyzes again. With the option unchecked, only what is proven is played.
+
+| Mode | Move |
+| --- | --- |
+| Normal | Opens the cell least likely to be a mine. If it is one, the game is lost and the run stops. |
+| Classic, Taps and Treasure Hunt | Opens the cell least likely to be a mine, only when two or more lives are read: the last one is never risked. In Treasure Hunt, the treasure options come first. |
+| Flags | Flags the most likely mine, taking the flags already placed as correct. The game only checks them at the last flag, so see the result there. |
+| Detonation | With spare taps, opens a proven safe cell that may reveal something; otherwise, detonates the most likely mine. With no spare tap, it only detonates proven mines. |
+
+The chances come from counting every possible configuration. When the mine total is not known, as in Detonation, or the board is too
+complex to count in time, they are an estimate. With no estimate, the run stops and says why.
 
 ### Behavior during a run
 
@@ -86,7 +114,7 @@ act when two or more lives remain.
 - When an ad or an unknown screen is identified, the application waits or stops and says why.
 - If the delivery of a click cannot be confirmed, the run stops and the click is not repeated.
 - These checks reduce the risk of an unwanted click but do not remove it: reading is visual, and the game can change between the check
-  and the click. Watch the run; **F8**, a click of yours in the game or switching windows stops it.
+  and the click. Watch the run; **F2**, **F8**, a click of yours in the game or switching windows stops it.
 - The application does not navigate the menus or choose mode, difficulty or date.
 
 ### Local data
@@ -114,7 +142,7 @@ Two optional commands work without opening the application window, moving the mo
 
 | Command | What it does |
 | --- | --- |
-| `MineSolver.exe --verificar result.txt` | Tests the F8 key, the mouse observation, single-instance execution and game detection, and writes the result to the file |
+| `MineSolver.exe --verificar result.txt` | Tests the F8, F2 and F1 keys, the mouse observation, single-instance execution and game detection, and writes the result to the file |
 | `MineSolver.exe --render image.png output.png` | Analyzes an image and writes the interface to `output.png` and a summary to `output.txt`. With `jogo` in place of the image, it captures the game window |
 
 Existing files with those names are replaced. Details in [architecture](docs/architecture.md#diagnostics). Log files in the `registros`
@@ -150,8 +178,8 @@ Source code comments and identifiers of the tests are in Portuguese and English.
 
 ## Known limitations
 
-- With no guaranteed move, the application stops and waits for a manual move, except when the Treasure Hunt guessing options are
-  checked.
+- With no guaranteed move, the application stops and waits for a manual move, except when probabilistic moves or the Treasure Hunt
+  guessing options are checked. Those moves can be wrong and lose the game.
 - Automatic restart only works after winning Normal games. Challenges and losses are not restarted, and an ad that has to be closed
   needs manual action.
 - After a pause with flags or detonated mines on the board, the mine total is only used if the screen confirms it. Without it there may

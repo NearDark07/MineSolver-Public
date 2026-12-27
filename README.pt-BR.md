@@ -7,7 +7,7 @@ lógica exata e, quando solicitado, executa as jogadas.
 
 Foi desenvolvido especificamente para esse jogo. Outras versões de Campo Minado não foram testadas.
 
-Versão atual: **1.1.0** ([histórico de versões](CHANGELOG.pt-BR.md))
+Versão atual: **1.2.0** ([histórico de versões](CHANGELOG.pt-BR.md))
 
 ![Interface do MineSolver com um tabuleiro de demonstração](docs/imagens/interface.pt-BR.png)
 
@@ -23,8 +23,10 @@ Versão atual: **1.1.0** ([histórico de versões](CHANGELOG.pt-BR.md))
   conclusões, sem clicar.
 - **Primeira jogada opcional:** com o tabuleiro ainda fechado, pode abrir a primeira casa.
 - **Modo contínuo opcional:** depois de vencer uma partida Normal, seleciona "Novo Jogo" e prossegue.
-- **Interrupção por F8:** a tecla é global e funciona mesmo sem foco no aplicativo; um clique já em andamento pode terminar. Um
-  clique seu na janela do jogo ou a troca de janela também interrompem a execução.
+- **Jogadas probabilísticas opcionais:** sem jogada garantida útil, pode fazer a mais favorável, pelas chances calculadas. Desligadas
+  por padrão; podem causar erros e derrotas.
+- **Atalhos:** F1 inicia ou continua com o jogo em primeiro plano; F2 e F8 interrompem mesmo sem foco no aplicativo. Um clique já em
+  andamento pode terminar. Um clique seu na janela do jogo ou a troca de janela também interrompem a execução.
 - **Temas claro e escuro.**
 - **Interface em português (Brasil) e em inglês:** o idioma inicial segue o do Windows, com inglês para os demais, e pode ser trocado
   no seletor ao lado do tema. A escolha é independente do idioma do jogo.
@@ -42,11 +44,11 @@ O MineSolver funciona localmente. Não usa inteligência artificial para jogar, 
 
 1. Instale o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), se ainda não o tiver: na seção **.NET Desktop Runtime**, escolha **x64**. Sem ele, o
    aplicativo não abre, e o Windows mostra um aviso com o endereço para baixá-lo.
-2. Baixe `MineSolver-v1.1.0-win-x64.zip` na página de versões do repositório.
+2. Baixe `MineSolver-v1.2.0-win-x64.zip` na página de versões do repositório.
 3. Se desejar, compare o SHA-256 do arquivo com o valor publicado em `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash MineSolver-v1.1.0-win-x64.zip
+   Get-FileHash MineSolver-v1.2.0-win-x64.zip
    ```
 
 4. Extraia o conteúdo para uma pasta em que seu usuário possa gravar e execute `MineSolver.exe`.
@@ -61,7 +63,17 @@ usar.
 2. No MineSolver, selecione **Organizar janelas** para posicionar o jogo à esquerda e o aplicativo à direita.
 3. Selecione **Capturar e analisar (F5)** para ver as conclusões. Nenhum clique é feito no jogo.
 4. Selecione **Iniciar automático** para executar a partida ou **Executar uma jogada** para avançar uma jogada por vez.
-5. Use **Pausar**, **Continuar** e **Encerrar** para controlar a execução, ou pressione **F8** para interrompê-la.
+5. Use **Pausar**, **Continuar** e **Encerrar** para controlar a execução, ou pressione **F2** ou **F8** para interrompê-la.
+
+### Atalhos
+
+| Tecla | Comportamento |
+| --- | --- |
+| F1 | Inicia ou continua, somente com o Microsoft Minesweeper em primeiro plano. Nos outros programas, o F1 mantém sua função. |
+| F2 e F8 | Interrompem a execução, com qualquer janela em foco. |
+| F5 | Captura e analisa, com o MineSolver em foco. |
+
+Os atalhos são fixos. Se o F8 não estiver disponível, a automação não é iniciada; se outro programa usar o F2, fica somente o F8.
 
 ### Opções
 
@@ -70,12 +82,28 @@ usar.
 | Modo | Automático, por padrão, ou um modo fixo. Se o reconhecimento for inconclusivo, o aplicativo aguarda a escolha manual. |
 | Fazer a primeira jogada | Abre uma casa qualquer quando o tabuleiro está inteiramente fechado. Na Caça ao Tesouro, essa casa pode custar uma vida e só é aberta com duas ou mais. |
 | Modo contínuo | Inicia uma nova partida Normal depois de cada vitória. |
+| Permitir jogadas probabilísticas | Sem jogada garantida útil, faz a mais favorável, uma por vez. **Pode causar erros e derrotas.** |
 | Marcar minas com bandeira | Marca as minas comprovadas nos modos em que a marcação é opcional. |
 | Chutar o tesouro | Caça ao Tesouro: sem jogada garantida, abre a casa que corresponde ao padrão do baú. |
 | Contra o relógio | Caça ao Tesouro: faz o mesmo palpite assim que o padrão aparece. |
 
-Todas começam desmarcadas. As duas últimas são as únicas que abrem casas por **palpite** durante a partida, podem custar uma vida e só
-atuam quando restam duas vidas ou mais.
+Todas começam desmarcadas e ficam sempre disponíveis; as que não servem ao modo atual não têm efeito. As duas opções do tesouro abrem
+casas por **palpite**, podem custar uma vida e só atuam quando restam duas vidas ou mais.
+
+### Jogadas probabilísticas
+
+As jogadas garantidas vêm sempre primeiro. Sem elas, o aplicativo calcula a chance de mina de cada casa, faz uma única jogada, captura e
+analisa de novo. Com a opção desmarcada, somente o que está comprovado é jogado.
+
+| Modo | Jogada |
+| --- | --- |
+| Normal | Abre a casa com menor chance de mina. Se for mina, a partida é perdida e a execução para. |
+| Clássico, Toques e Caça ao Tesouro | Abre a casa com menor chance de mina, somente com duas vidas ou mais lidas: a última nunca é arriscada. Na Caça ao Tesouro, as opções do tesouro vêm antes. |
+| Bandeiras | Marca a mina mais provável, considerando certas as bandeiras já postas. O jogo só as confere na última; veja nele o resultado. |
+| Detonação | Com toques de sobra, abre uma casa comprovadamente segura que possa informar algo; sem isso, detona a mina mais provável. Sem toque de sobra, só detona minas comprovadas. |
+
+As chances vêm da contagem de todas as configurações possíveis. Quando o total de minas não é conhecido, como na Detonação, ou o
+tabuleiro é complexo demais para ser contado a tempo, elas são uma estimativa. Sem estimativa, a execução para e informa o motivo.
 
 ### Comportamento durante a execução
 
@@ -84,7 +112,7 @@ atuam quando restam duas vidas ou mais.
 - Quando um anúncio ou uma tela desconhecida é identificado, o aplicativo espera ou interrompe e informa o motivo.
 - Se a entrega de um clique não puder ser confirmada, a execução para e o clique não é repetido.
 - Essas conferências reduzem o risco de um clique indevido, mas não o eliminam: a leitura é visual, e o jogo pode mudar entre a
-  conferência e o clique. Acompanhe a execução; **F8**, um clique seu no jogo ou a troca de janela a interrompem.
+  conferência e o clique. Acompanhe a execução; **F2**, **F8**, um clique seu no jogo ou a troca de janela a interrompem.
 - O aplicativo não navega pelos menus nem escolhe modo, dificuldade ou data.
 
 ### Dados locais
@@ -111,7 +139,7 @@ Dois comandos opcionais funcionam sem abrir a janela do aplicativo, mover o mous
 
 | Comando | O que faz |
 | --- | --- |
-| `MineSolver.exe --verificar resultado.txt` | Testa a tecla F8, a observação do mouse, a execução única e a detecção do jogo, e grava o resultado no arquivo indicado |
+| `MineSolver.exe --verificar resultado.txt` | Testa as teclas F8, F2 e F1, a observação do mouse, a execução única e a detecção do jogo, e grava o resultado no arquivo indicado |
 | `MineSolver.exe --render imagem.png saida.png` | Analisa uma imagem e grava a interface em `saida.png` e um resumo em `saida.txt`. Com `jogo` no lugar da imagem, captura a janela do jogo |
 
 Arquivos existentes com os nomes indicados são substituídos. Detalhes em [arquitetura](docs/arquitetura.md#diagnóstico). Os registros da pasta `registros` são escritos em português,
@@ -145,8 +173,8 @@ tela.
 
 ## Limitações conhecidas
 
-- Sem jogada garantida, o aplicativo para e aguarda uma jogada manual, exceto quando as opções de palpite da Caça ao Tesouro estão
-  marcadas.
+- Sem jogada garantida, o aplicativo para e aguarda uma jogada manual, exceto quando as jogadas probabilísticas ou as opções de
+  palpite da Caça ao Tesouro estão marcadas. Essas jogadas podem errar e perder a partida.
 - O reinício automático funciona somente depois de vitórias em partidas Normais. Desafios e derrotas não são reiniciados, e um
   anúncio que precise ser fechado depende de ação manual.
 - Depois de uma pausa com bandeiras ou minas detonadas no tabuleiro, o total de minas só é usado se a tela o confirmar. Sem ele,

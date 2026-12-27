@@ -17,21 +17,29 @@ internal sealed partial record GameWindow(IntPtr Frame, IntPtr Core, uint GamePi
 
         Native.EnumWindows((h, _) =>
         {
-            if (Native.Class(h) != FrameClass) return true;
-            var core = FindCore(h);
-            var pid = core == IntPtr.Zero ? 0 : Native.Pid(core);
-            var family = pid == 0 ? null : Native.PackageFamily(pid);
-            var aumid = Native.Aumid(h);
-            var byCore = family == Family;
-            var byAumid = aumid?.StartsWith(Family + "!", StringComparison.OrdinalIgnoreCase) == true;
-            // Se as duas evidências existirem, precisam concordar.
-            if ((byCore || byAumid) && (family is null || byCore) && (aumid is null || byAumid))
-                found.Add(new GameWindow(h, core, pid,
-                    $"pacote pelo processo: {(byCore ? "sim" : "indisponível")}; pacote pelo AUMID: {(byAumid ? "sim" : "indisponível")}"));
+            if (At(h) is { } game) found.Add(game);
             return true;
         }, IntPtr.Zero);
 
         return new Result(found);
+    }
+
+    public static bool IsGame(IntPtr h) => h != IntPtr.Zero && At(h) is not null;
+
+    /// <summary>A janela h, se for a do jogo.</summary>
+    private static GameWindow? At(IntPtr h)
+    {
+        if (Native.Class(h) != FrameClass) return null;
+        var core = FindCore(h);
+        var pid = core == IntPtr.Zero ? 0 : Native.Pid(core);
+        var family = pid == 0 ? null : Native.PackageFamily(pid);
+        var aumid = Native.Aumid(h);
+        var byCore = family == Family;
+        var byAumid = aumid?.StartsWith(Family + "!", StringComparison.OrdinalIgnoreCase) == true;
+        // Se as duas evidências existirem, precisam concordar.
+        return (byCore || byAumid) && (family is null || byCore) && (aumid is null || byAumid)
+            ? new GameWindow(h, core, pid, $"pacote pelo processo: {(byCore ? "sim" : "indisponível")}; pacote pelo AUMID: {(byAumid ? "sim" : "indisponível")}")
+            : null;
     }
 
     public static GameWindow Single()

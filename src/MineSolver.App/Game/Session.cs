@@ -42,7 +42,8 @@ internal sealed class Session
                 try
                 {
                     using var only = new SingleRun();
-                    using var key = new StopKey(() => Stop(Texts.StoppedByF8));
+                    using var key = new StopKey(Stop);
+                    if (!key.HasF2) Records.Log("F2 em uso por outro programa; nesta execução, só o F8 interrompe");
                     using var link = new GameLink(ownWindow);
                     _link = link;
                     return Player.Run(single, cts.Token);

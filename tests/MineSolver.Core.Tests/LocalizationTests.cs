@@ -56,7 +56,7 @@ public sealed class LocalizationTests : IDisposable
         var board = VisualBoard.Parse("1#\n11");
         Texts.Language = Language.English;
         Assert.Equal("1 proven mine to flag.", Analyzer.Analyze(board, mode: GameMode.Flags).Summary);
-        Assert.Equal("No guaranteed move. MineSolver does not guess.", Analyzer.Analyze(board).Summary);
+        Assert.Equal("No guaranteed move.", Analyzer.Analyze(board).Summary);
         Assert.Equal("Treasure Hunt", GameMode.Treasure.Label());
         Assert.Equal("R2 C3", Texts.Cell(2, 3));
         Texts.Language = Language.Portuguese;

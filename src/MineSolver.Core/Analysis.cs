@@ -11,6 +11,8 @@ public sealed record Analysis(VisualBoard Board, Solution Solution, int? TotalMi
 {
     public int Opens => Suggestions.Count(s => s.Kind == ActionKind.Open);
     public GameMode Mode { get; init; }
+    /// <summary>O que foi entregue ao motor; serve de base para a estimativa de probabilidades.</summary>
+    public Problem? Problem { get; init; }
     /// <summary>Só na Caça ao Tesouro.</summary>
     public TreasureHunt? Treasure { get; init; }
     /// <summary>Jogadas garantidas que o modo atual quer fazer.</summary>
@@ -101,6 +103,6 @@ public static class Analyzer
         else if (hunt is { Candidates.Count: > 0 } && opens == 0 && closed > 0)
             summary = Texts.CandidatesNoneProven(hunt.Candidates.Count);
         if (s.Status == SolveStatus.Incomplete) summary += " " + s.Message;
-        return new Analysis(b, s, total, note, list, summary) { Mode = mode, Treasure = hunt };
+        return new Analysis(b, s, total, note, list, summary) { Mode = mode, Treasure = hunt, Problem = problem };
     }
 }

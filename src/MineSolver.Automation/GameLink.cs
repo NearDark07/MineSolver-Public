@@ -8,6 +8,8 @@ public enum StopReason
     /// <summary>Uma jogada pedida foi concluída.</summary>
     StepDone,
     User, Won, NoGuaranteedMoves,
+    /// <summary>Uma jogada probabilística abriu uma mina e a partida acabou.</summary>
+    Lost,
     Contradiction, UnknownCells, UnverifiedNumber, BoardUnavailable, Covered,
     WindowChanged, FocusLost, UserInterference, ClickRefused, UnexpectedResult, PossibleEnd, Error,
     /// <summary>O tabuleiro não combina com o modo escolhido.</summary>

@@ -132,30 +132,3 @@ internal sealed class SingleRun : IDisposable
 
     public void Dispose() { _mutex.ReleaseMutex(); _mutex.Dispose(); }
 }
-
-/// <summary>Tecla global F8, em thread própria: funciona sem foco e com a interface ocupada.</summary>
-internal sealed class StopKey : IDisposable
-{
-    private readonly Thread _thread;
-    private uint _threadId;
-
-    public StopKey(Action pressed)
-    {
-        using var ready = new ManualResetEventSlim();
-        var ok = false;
-        _thread = new Thread(() =>
-        {
-            _threadId = Win32.GetCurrentThreadId();
-            ok = Win32.RegisterHotKey(0, 1, 0x4000, 0x77); // MOD_NOREPEAT, F8
-            ready.Set();
-            if (!ok) return;
-            while (Win32.GetMessageW(out var m, 0, 0, 0) > 0) if (m.Message == 0x0312) pressed();
-            Win32.UnregisterHotKey(0, 1);
-        }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "F8" };
-        _thread.Start();
-        ready.Wait();
-        if (!ok) throw new InvalidOperationException(Texts.F8Taken);
-    }
-
-    public void Dispose() { Win32.PostThreadMessageW(_threadId, 0x0012, 0, 0); _thread.Join(1000); }
-}

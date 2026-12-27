@@ -32,6 +32,8 @@ public partial class App : Application
         };
         MainWindow.Closing += (_, _) => view.StopForClosing();
         MainWindow.Show();
+        var start = new GameKey(view.StartFromGame);
+        MainWindow.Closed += (_, _) => start.Dispose();
     }
 
     /// <summary>Gera a imagem da interface sem abrir janela. source: arquivo de imagem, ou "jogo" para capturar o jogo aberto.</summary>

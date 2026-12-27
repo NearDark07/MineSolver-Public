@@ -2,8 +2,14 @@ using MineSolver.Core;
 
 namespace MineSolver.Automation;
 
+/// <summary>
+/// O que se sabe da casa ao jogar. Sure: a conclusão está provada e a jogada é a do modo. Explore: na Detonação, abrir uma casa
+/// comprovadamente segura para obter informação. Likely: escolha pela probabilidade, que pode dar em mina ou em casa segura.
+/// </summary>
+public enum Aim { Sure, Explore, Likely }
+
 /// <summary>Um clique do lote.</summary>
-public readonly record struct Move(int Cell, Press Press);
+public readonly record struct Move(int Cell, Press Press, Aim Aim = Aim.Sure);
 
 /// <summary>Confere se o que mudou no tabuleiro é o que as jogadas deveriam causar.</summary>
 public static class MoveCheck
@@ -34,14 +40,14 @@ public static class MoveCheck
             if (now[i] == before.Board.Cells[i] || now[i].Content == Content.Unknown) continue; // ilegível: pode ser só animação
             var at = -1;
             for (var k = 0; k < done.Count && at < 0; k++) if (done[k].Cell == i) at = k;
-            if (at < 0 ? !Revealed(before, i, now[i]) : now[i].Content != Expected(before.Mode, done[at].Press)) return true;
+            if (at < 0 ? !Revealed(before, i, now[i]) : !Fits(before.Mode, done[at], now[i].Content)) return true;
         }
         return false;
     }
 
     /// <summary>As jogadas feitas podem ter encerrado a partida, e então o jogo desenha coisas que a leitura não conhece.</summary>
     public static bool MayEnd(Analysis before, IReadOnlyList<Move> done, int? objective)
-        => before.Mode.HasObjective() && objective is { } need && done.Count >= need || LastSafe(before, done) || ExhaustsTotal(before, done.Count)
+        => Reaches(before.Mode, done, objective) || LastSafe(before, done) || ExhaustsTotal(before, done.Count)
             || before.Mode == GameMode.Treasure && objective is null or <= 1 && done.Any(m => before.Solution.Proofs[m.Cell] == Proof.Treasure);
 
     /// <summary>O efeito do lote já aparece inteiro e legível.</summary>
@@ -49,11 +55,24 @@ public static class MoveCheck
     {
         foreach (var m in done)
             if (now[m.Cell] == before.Board.Cells[m.Cell] || now[m.Cell].Content == Content.Unknown && !(mayEnd && m.Press == Press.Right)) return false;
-        if (mayEnd || done.Any(m => now[m.Cell].Content == Content.Treasure)) return true;
+        if (mayEnd || Losing(before.Mode, now, done) || done.Any(m => now[m.Cell].Content == Content.Treasure)) return true;
         return !now.Any(c => c.Content == Content.Unknown && !c.IsBlocked) && CascadesDone(before.Board, now);
     }
 
-    private static Content Expected(GameMode mode, Press press) => press == Press.Right ? Content.Flag : mode.Detonates() ? Content.Detonated : Content.Open;
+    private static Content Expected(GameMode mode, Move m)
+        => m.Press == Press.Right ? Content.Flag : mode.Detonates() && m.Aim != Aim.Explore ? Content.Detonated : Content.Open;
+
+    /// <summary>A casa respondeu como a jogada previa. Uma jogada provável prevê as duas respostas.</summary>
+    private static bool Fits(GameMode mode, Move m, Content seen)
+        => seen == Expected(mode, m) || m is { Aim: Aim.Likely, Press: Press.Left } && seen is (Content.Open or Content.Detonated);
+
+    /// <summary>As jogadas podem ter completado o objetivo do desafio. Explorar não conta para ele.</summary>
+    private static bool Reaches(GameMode mode, IReadOnlyList<Move> done, int? objective)
+        => mode.HasObjective() && objective is { } need && done.Count(m => m.Aim != Aim.Explore) >= need;
+
+    /// <summary>Partida comum: uma jogada provável abriu uma mina, e não há vida para gastar.</summary>
+    private static bool Losing(GameMode mode, IReadOnlyList<VisualCell> now, IReadOnlyList<Move> done)
+        => mode == GameMode.Normal && done.Any(m => m.Aim == Aim.Likely && now[m.Cell].Content == Content.Detonated);
 
     /// <summary>Fora as casas jogadas, só restam cobertas as comprovadas como minas.</summary>
     private static bool LastSafe(Analysis before, IReadOnlyList<Move> done)
@@ -80,7 +99,9 @@ public static class MoveCheck
         var now = after.Reading.Board;
         var same = now is not null && now.Rows == old.Rows && now.Cols == old.Cols;
         // A última ação do objetivo encerra o desafio, e o jogo passa a cobrir as minas com desenhos que a leitura não conhece.
-        if (mode.HasObjective() && objective is { } need && done.Count >= need && (now is null || same && Finishing(old, now, done, mode)))
+        // Depois de uma jogada provável, um tabuleiro ilegível não diz se ela acertou.
+        var likely = done.Any(m => m.Aim == Aim.Likely);
+        if (Reaches(mode, done, objective) && (now is null ? !likely : same && Finishing(old, now, done, mode)))
             return (StopReason.Won, Texts.ObjectiveMet);
         if (mode == GameMode.Treasure)
         {
@@ -96,22 +117,25 @@ public static class MoveCheck
         }
         var lastSafe = LastSafe(before, done);
         if (now is null)
-            return lastSafe || ExhaustsTotal(before, done.Count)
+            return !likely && (lastSafe || ExhaustsTotal(before, done.Count))
                 ? (StopReason.Won, Texts.WonLastCell)
                 : (StopReason.PossibleEnd, Texts.BoardUnreadableAfterMove(after.Reading.Failure));
         if (!same) return (StopReason.UnexpectedResult, Texts.BoardResized);
 
+        if (Losing(mode, now.Cells, done)) return (StopReason.Lost, Texts.LostByChance);
+
         var clicked = new HashSet<int>();
-        foreach (var (i, press) in done)
+        foreach (var m in done)
         {
+            var (i, press) = (m.Cell, m.Press);
             clicked.Add(i);
             var seen = now.Cells[i].Content;
             // Chute errado: a mina explode, custa uma vida e a partida continua.
-            if (seen == Expected(mode, press) || guess && seen == Content.Detonated || seen == Content.Treasure && mode == GameMode.Treasure) continue;
+            if (Fits(mode, m, seen) || guess && seen == Content.Detonated || seen == Content.Treasure && mode == GameMode.Treasure) continue;
             return press == Press.Right ? (StopReason.UnexpectedResult, Texts.FlagNotPlaced(At(i)))
                 : seen == Content.Closed ? (StopReason.UnexpectedResult, Texts.ClickNoEffect(At(i)))
                 : seen == Content.Unknown ? (StopReason.UnknownCells, Texts.ChangedUnrecognised(At(i)))
-                : mode.Detonates() ? (StopReason.UnexpectedResult, Texts.ShouldBeDetonated(At(i)))
+                : mode.Detonates() && m.Aim != Aim.Explore ? (StopReason.UnexpectedResult, Texts.ShouldBeDetonated(At(i)))
                 : (StopReason.UnexpectedResult, Texts.NoNumberShown(At(i)));
         }
 
@@ -126,7 +150,7 @@ public static class MoveCheck
             return (StopReason.Won, Texts.Won);
 
         // Nos desafios o jogo abre sozinho as vizinhas de um número cujas minas já estão todas marcadas ou detonadas.
-        var opensAlone = guess || mode.Detonates() || mode != GameMode.Normal && done.Any(m => m.Press == Press.Right);
+        var opensAlone = guess || mode.Detonates() || mode != GameMode.Normal && (likely || done.Any(m => m.Press == Press.Right));
         for (var i = 0; i < now.Cells.Count; i++)
         {
             VisualCell a = old.Cells[i], b = now.Cells[i];
@@ -151,7 +175,7 @@ public static class MoveCheck
 
     /// <summary>As casas clicadas responderam como deviam e só casas cobertas mudaram. Na vitória um brilho passa por cima de tudo: ilegível não conta como mudança.</summary>
     private static bool Finishing(VisualBoard old, VisualBoard now, IReadOnlyList<Move> done, GameMode mode)
-        => done.All(m => now.Cells[m.Cell].Content == Expected(mode, m.Press) || m.Press == Press.Right && now.Cells[m.Cell].Content == Content.Unknown)
+        => done.All(m => now.Cells[m.Cell].Content == Expected(mode, m) || m.Press == Press.Right && now.Cells[m.Cell].Content == Content.Unknown)
             && Enumerable.Range(0, now.Cells.Count).All(i => now.Cells[i] == old.Cells[i] || done.Any(m => m.Cell == i)
                 || now.Cells[i].Content == Content.Unknown || old.Cells[i].Content != Content.Open && now.Cells[i].Content == Content.Open);
 

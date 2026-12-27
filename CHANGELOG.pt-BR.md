@@ -4,6 +4,17 @@
 
 O projeto segue o versionamento semântico (maior.menor.correção).
 
+## 1.2.0
+
+- Nova opção "Permitir jogadas probabilísticas", desligada por padrão. Sem jogada garantida útil, o aplicativo faz a mais favorável ao
+  objetivo do modo, uma por vez, e analisa o tabuleiro de novo. Pode causar erros e derrotas. Desligada, nada muda.
+- No Clássico, nos Toques e na Caça ao Tesouro, a jogada probabilística exige duas vidas ou mais; a última nunca é arriscada.
+- Na Detonação, com a opção ligada, os toques que sobram abrem casas comprovadamente seguras que possam trazer informação nova.
+  Sem toque excedente, só minas comprovadas são detonadas.
+- Todas as opções ficam sempre disponíveis; as que não servem ao modo atual não têm efeito.
+- Atalhos: F1 inicia ou continua com o jogo em primeiro plano, e F2 interrompe a execução, como o F8.
+- O motor de jogadas garantidas, a leitura, a captura e as regras dos modos não mudaram.
+
 ## 1.1.0
 
 - Interface em português (Brasil) e em inglês, com seletor ao lado do tema. O idioma inicial segue o do Windows, com inglês para os
